@@ -1,3 +1,4 @@
+
 name: Build APK
 
 on:
@@ -55,12 +56,8 @@ jobs:
           echo "Using SDK Manager: $SDKMANAGER"
           echo "Required NDK: $REQUIRED_NDK_VERSION"
 
-          # Remove only the requested NDK package. Leave all other SDK
-          # platforms, build-tools, NDK revisions, and Gradle caches intact.
           rm -rf "$NDK_DIR"
 
-          # Remove only temporary SDK Manager entries identifiable as this
-          # NDK package; do not clear the shared .temp directory.
           if [ -d "$SDK_ROOT/.temp" ]; then
             find "$SDK_ROOT/.temp" -maxdepth 1 -type f \
               \( -iname "*ndk*${REQUIRED_NDK_VERSION}*" -o -iname "*${REQUIRED_NDK_VERSION}*ndk*" \) \
@@ -94,7 +91,6 @@ jobs:
               echo "::warning::SDK Manager failed to install the requested NDK."
             fi
 
-            # Clear only a failed partial copy before retrying the same version.
             rm -rf "$NDK_DIR"
           done
 
@@ -161,8 +157,14 @@ jobs:
           PYEOF
 
       - run: flutter config --enable-native-assets || true
+
       - run: flutter pub get
+
+      - name: Generate StudyFlow Launcher Icon
+        run: dart run flutter_launcher_icons
+
       - run: flutter analyze lib --no-fatal-infos --no-fatal-warnings
+
       - run: flutter build apk --release
 
       - uses: actions/upload-artifact@v4
