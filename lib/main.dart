@@ -79,15 +79,27 @@ String rel(DateTime d) {
 }
 
 int streak(Habit h) {
-  // All habits in the current data model are daily habits; `target` is the
-  // number of completions required within a day, not a weekly frequency.
   final completed = h.days.toSet();
-  var day = dateOnly(DateTime.now());
+  final today = dateOnly(DateTime.now());
+  var day = today;
   if (!completed.contains(dayKey(day))) day = addDays(day, -1);
+  // Walk backwards from today (or yesterday if today isn't completed yet).
+  // For weekday-scheduled habits, unscheduled rest days do not break a streak.
+  final createdDay = h.created == null ? null : DateTime.tryParse(h.created!);
+  final floor = createdDay == null ? addDays(today, -3650) : dateOnly(createdDay);
   var count = 0;
-  while (completed.contains(dayKey(day))) {
-    count++;
+  var guard = 0;
+  while (guard < 3660) {
+    final k = dayKey(day);
+    if (completed.contains(k)) {
+      count++;
+    } else if (h.isEveryDay || h.isScheduledOn(day)) {
+      break;
+    } else if (day.isBefore(floor)) {
+      break;
+    }
     day = addDays(day, -1);
+    guard++;
   }
   return count;
 }
@@ -133,6 +145,15 @@ const Map<String, Map<String, IconData>> habitIconGroups = {
 };
 
 String habitIconKey(String label) => label.toLowerCase().replaceAll(' ', '_');
+
+String habitIconLabel(String key) {
+  for (final group in habitIconGroups.values) {
+    for (final entry in group.entries) {
+      if (habitIconKey(entry.key) == key) return entry.key;
+    }
+  }
+  return 'Water';
+}
 
 IconData habitIconData(String key) {
   for (final group in habitIconGroups.values) {
@@ -195,7 +216,13 @@ class Assignment {
 class Habit {
   String id, name, iconKey;
   String? created;
-  int target;
+  String type; // 'binary' | 'count' | 'time'
+  int target; // 1 for binary, count target for count, seconds for time
+  int step; // count increment per tap (used when type == 'count')
+  String unit; // optional unit label for count mode (e.g. pages, glasses, km)
+  List<int> weekdays; // ISO weekdays 1..7; empty = every day
+  bool reminderEnabled;
+  int? reminderMinutes; // minutes since midnight (0..1439)
   Map<String, int> progress;
   List<String> days;
   Habit({
@@ -204,24 +231,102 @@ class Habit {
     required this.iconKey,
     List<String>? days,
     this.created,
+    this.type = 'binary',
     this.target = 1,
+    this.step = 1,
+    this.unit = '',
+    List<int>? weekdays,
+    this.reminderEnabled = false,
+    this.reminderMinutes,
     Map<String, int>? progress,
   })  : days = days ?? [],
+        weekdays = _normalizeWeekdays(weekdays),
         progress = progress ?? {};
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'emoji': iconKey, 'days': days, 'created': created, 'target': target, 'progress': progress};
+
+  static List<int> _normalizeWeekdays(List<int>? raw) {
+    if (raw == null || raw.isEmpty) return [];
+    final set = raw.where((d) => d >= 1 && d <= 7).toSet().toList()..sort();
+    return set.length == 7 ? [] : set;
+  }
+
+  bool get isBinary => type == 'binary';
+  bool get isCount => type == 'count';
+  bool get isTime => type == 'time';
+  bool get isEveryDay => weekdays.isEmpty || weekdays.length == 7;
+  int get tapStep => isCount ? (step > 0 ? step : 1) : (isTime ? (target > 0 ? target : 1) : 1);
+
+  bool isScheduledOn(DateTime d) => isEveryDay || weekdays.contains(d.weekday);
+
+  String get scheduleSummary {
+    if (isEveryDay) return 'Every day';
+    if (weekdays.length == 5 &&
+        weekdays.every((d) => d >= DateTime.monday && d <= DateTime.friday)) {
+      return 'Weekdays';
+    }
+    if (weekdays.length == 2 &&
+        weekdays.contains(DateTime.saturday) &&
+        weekdays.contains(DateTime.sunday)) {
+      return 'Weekend';
+    }
+    const names = {1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun'};
+    return weekdays.map((d) => names[d] ?? '').where((s) => s.isNotEmpty).join(', ');
+  }
+
+  String get targetSummary {
+    if (isBinary) return 'Once a day';
+    if (isTime) return fmtDur(target > 0 ? target : 60);
+    final u = unit.trim();
+    return u.isEmpty ? '$target / day' : '$target $u / day';
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'emoji': iconKey,
+        'days': days,
+        'created': created,
+        'type': type,
+        'target': target,
+        'step': step,
+        'unit': unit,
+        'weekdays': weekdays,
+        'reminderEnabled': reminderEnabled,
+        'reminderMinutes': reminderMinutes,
+        'progress': progress,
+      };
+
   factory Habit.fromJson(Map<String, dynamic> j) {
     final d = List<String>.from(j['days'] ?? []);
     final earliest = d.isEmpty ? null : (List<String>.from(d)..sort()).first;
+    final rawTarget = j['target'] is int ? j['target'] as int : 1;
+    final safeTarget = rawTarget > 0 ? rawTarget : 1;
+    final rawType = j['type']?.toString();
+    final String resolvedType;
+    if (rawType == 'binary' || rawType == 'count' || rawType == 'time') {
+      resolvedType = rawType!;
+    } else {
+      // Backward compatibility for legacy saves without explicit 'type'
+      resolvedType = safeTarget > 1 ? 'count' : 'binary';
+    }
+    final rawStep = j['step'] is int ? j['step'] as int : 1;
+    final rawDays = j['weekdays'] is List
+        ? (j['weekdays'] as List).whereType<int>().toList()
+        : <int>[];
+    final rawRemMin = j['reminderMinutes'] is int ? j['reminderMinutes'] as int : null;
+    final safeRemMin = rawRemMin != null ? rawRemMin.clamp(0, 1439).toInt() : null;
     return Habit(
       id: j['id'],
       name: j['name'],
       iconKey: legacyHabitIconKey(j['emoji']),
       days: d,
       created: j['created'] ?? earliest,
-      target: ((j['target'] is int ? j['target'] as int : 1) > 0)
-          ? (j['target'] is int ? j['target'] as int : 1)
-          : 1,
+      type: resolvedType,
+      target: resolvedType == 'binary' ? 1 : safeTarget,
+      step: rawStep > 0 ? rawStep : 1,
+      unit: (j['unit'] ?? '').toString(),
+      weekdays: rawDays,
+      reminderEnabled: j['reminderEnabled'] == true && safeRemMin != null,
+      reminderMinutes: safeRemMin,
       progress: Map<String, int>.from(j['progress'] ?? {}),
     );
   }
@@ -679,7 +784,7 @@ class Store extends ChangeNotifier {
       result = HabitToggleResult.undone;
     } else {
       final target = h.target > 0 ? h.target : 1;
-      final c = (h.progress[k] ?? 0) + 1;
+      final c = (h.progress[k] ?? 0) + h.tapStep;
       if (c >= target) {
         h.progress.remove(k);
         if (!h.days.contains(k)) h.days.add(k);
@@ -808,6 +913,7 @@ class _GlassState extends State<Glass> {
   @override
   Widget build(BuildContext context) {
     final d = isDark(context);
+    final reduce = MediaQuery.disableAnimationsOf(context);
     final o = widget.opacity ?? (d ? 0.10 : 0.65);
     final r = BorderRadius.circular(widget.radius);
     final box = RepaintBoundary(
@@ -816,7 +922,7 @@ class _GlassState extends State<Glass> {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
+            duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
             padding: widget.padding,
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -834,13 +940,14 @@ class _GlassState extends State<Glass> {
     );
     if (widget.onTap == null) return box;
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _down = true),
       onTapUp: (_) => setState(() => _down = false),
       onTapCancel: () => setState(() => _down = false),
       onTap: widget.onTap,
       child: AnimatedScale(
-        scale: _down ? 0.97 : 1,
-        duration: const Duration(milliseconds: 150),
+        scale: _down && !reduce ? 0.975 : 1,
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 115),
         curve: Curves.easeOutCubic,
         child: box,
       ),
@@ -1073,6 +1180,7 @@ class NavBar extends StatelessWidget {
     ];
     const labels = ['Dashboard', 'Assignments', 'Calendar', 'Attendance'];
     final on = onSurf(context);
+    final reduce = MediaQuery.disableAnimationsOf(context);
     return Glass(
       radius: 28,
       padding: const EdgeInsets.all(6),
@@ -1083,9 +1191,12 @@ class NavBar extends StatelessWidget {
           return Expanded(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => onTap(i),
+              onTap: () {
+                if (!sel) HapticFeedback.selectionClick();
+                onTap(i);
+              },
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 280),
+                duration: reduce ? Duration.zero : const Duration(milliseconds: 210),
                 curve: Curves.easeOutCubic,
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
@@ -1094,9 +1205,9 @@ class NavBar extends StatelessWidget {
                 ),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   AnimatedScale(
-                    scale: sel ? 1.15 : 1,
-                    duration: const Duration(milliseconds: 280),
-                    curve: Curves.easeOutBack,
+                    scale: sel ? 1.08 : 1,
+                    duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
+                    curve: Curves.easeOutCubic,
                     child: Icon(icons[i], color: sel ? kAccent : on.withOpacity(0.55)),
                   ),
                   const SizedBox(height: 2),
@@ -1199,7 +1310,10 @@ class HabitCompletionButton extends StatelessWidget {
         listenable: store,
         builder: (context, _) {
           final today = dateOnly(DateTime.now());
-          final done = habit.days.contains(dayKey(today));
+          final key = dayKey(today);
+          final done = habit.days.contains(key);
+          final partial = !done && (habit.progress[key] ?? 0) > 0;
+          final reduce = MediaQuery.disableAnimationsOf(context);
           return Semantics(
             button: true,
             label: done ? 'Mark ${habit.name} incomplete' : 'Complete ${habit.name}',
@@ -1213,30 +1327,42 @@ class HabitCompletionButton extends StatelessWidget {
                   if (!context.mounted) return;
                   if (result == HabitToggleResult.completed) {
                     HapticFeedback.lightImpact();
-                  } else if (result == HabitToggleResult.undone) {
+                  } else if (result == HabitToggleResult.partial ||
+                      result == HabitToggleResult.undone) {
                     HapticFeedback.selectionClick();
                   }
                 },
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
+                  duration: reduce ? Duration.zero : const Duration(milliseconds: 180),
                   curve: Curves.easeOutCubic,
                   width: size,
                   height: size,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: done ? kHabit : const Color(0xFF123B2A),
-                    border: Border.all(color: done ? kHabit : const Color(0xFF3E9B68), width: 1.4),
+                    color: done
+                        ? kHabit
+                        : (partial ? const Color(0xFF3A3114) : const Color(0xFF123B2A)),
+                    border: Border.all(
+                      color: done
+                          ? kHabit
+                          : (partial ? kPartial : const Color(0xFF3E9B68)),
+                      width: 1.4,
+                    ),
                   ),
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
+                    duration: reduce ? Duration.zero : const Duration(milliseconds: 160),
                     transitionBuilder: (child, animation) => ScaleTransition(
                       scale: animation,
                       child: FadeTransition(opacity: animation, child: child),
                     ),
                     child: done
-                        ? Icon(Icons.check_rounded, key: const ValueKey('done'), size: size * 0.52, color: Colors.white)
-                        : Icon(Icons.add_rounded, key: const ValueKey('add'), size: size * 0.58, color: const Color(0xFF8CF0B1)),
+                        ? Icon(Icons.check_rounded,
+                            key: const ValueKey('done'), size: size * 0.52, color: Colors.white)
+                        : Icon(Icons.add_rounded,
+                            key: const ValueKey('add'),
+                            size: size * 0.58,
+                            color: partial ? kPartial : const Color(0xFF8CF0B1)),
                   ),
                 ),
               ),
@@ -1272,10 +1398,17 @@ class HabitTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final on = onSurf(context);
     final s = streak(h);
+    final remMin = h.reminderMinutes;
+    final meta = <String>[
+      if (!h.isEveryDay) h.scheduleSummary,
+      if (!h.isBinary) h.targetSummary,
+      if (h.reminderEnabled && remMin != null)
+        TimeOfDay(hour: remMin ~/ 60, minute: remMin % 60).format(context),
+    ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-      child: SizedBox(
-        height: 148,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 118),
         child: Glass(
           padding: const EdgeInsets.all(14),
           onTap: () => openHabitDetailPage(context, h),
@@ -1291,14 +1424,23 @@ class HabitTile extends StatelessWidget {
             const SizedBox(width: 14),
             Expanded(
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(h.name, maxLines: 2, overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: on)),
-                  const SizedBox(height: 5),
+                  if (meta.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      meta.join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, color: on.withOpacity(0.56)),
+                    ),
+                  ],
+                  const SizedBox(height: 6),
                   HabitProgressBar(habit: h),
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 6),
                   _HabitStreakLine(value: s, color: on.withOpacity(0.6), fontSize: 11.5),
                 ],
               ),
@@ -1312,150 +1454,850 @@ class HabitTile extends StatelessWidget {
   }
 }
 
+Future<String?> showHabitIconPicker(BuildContext context, {required String selectedKey}) {
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => _HabitIconPickerSheet(selectedKey: selectedKey),
+  );
+}
+
+class _HabitIconPickerSheet extends StatefulWidget {
+  final String selectedKey;
+  const _HabitIconPickerSheet({required this.selectedKey});
+
+  @override
+  State<_HabitIconPickerSheet> createState() => _HabitIconPickerSheetState();
+}
+
+class _HabitIconPickerSheetState extends State<_HabitIconPickerSheet> {
+  final TextEditingController _search = TextEditingController();
+  late String _selected;
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = widget.selectedKey;
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    final query = _search.text.trim().toLowerCase();
+    final filteredGroups = <String, Map<String, IconData>>{};
+    for (final group in habitIconGroups.entries) {
+      final matches = Map<String, IconData>.fromEntries(group.value.entries.where(
+        (e) =>
+            query.isEmpty ||
+            e.key.toLowerCase().contains(query) ||
+            group.key.toLowerCase().contains(query),
+      ));
+      if (matches.isNotEmpty) filteredGroups[group.key] = matches;
+    }
+
+    return keyboardAwareSheet(
+      context,
+      Glass(
+        radius: 28,
+        opacity: isDark(context) ? 0.2 : 0.94,
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            Expanded(
+              child: Text('Choose Icon',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: on)),
+            ),
+            IconButton(
+              tooltip: 'Close',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => Navigator.pop(context),
+              icon: Icon(Icons.close_rounded, color: on.withOpacity(0.72)),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            decoration: deco(context, 'Search icons').copyWith(
+              isDense: true,
+              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Clear search',
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      onPressed: () => setState(() => _search.clear()),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Flexible(
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                for (final group in filteredGroups.entries) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8, top: 4),
+                    child: Text(
+                      group.key,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: on.withOpacity(0.7),
+                      ),
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 9,
+                    runSpacing: 9,
+                    children: group.value.entries.map((entry) {
+                      final key = habitIconKey(entry.key);
+                      final selected = key == _selected;
+                      return Tooltip(
+                        message: entry.key,
+                        child: Semantics(
+                          button: true,
+                          selected: selected,
+                          label: entry.key,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              Navigator.pop(context, key);
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 140),
+                              width: 50,
+                              height: 50,
+                              decoration: BoxDecoration(
+                                color: selected ? kAccent.withOpacity(0.24) : on.withOpacity(0.07),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: selected ? kAccent : on.withOpacity(0.1),
+                                  width: selected ? 2 : 1,
+                                ),
+                              ),
+                              child: Icon(
+                                entry.value,
+                                size: 23,
+                                color: selected ? kAccent : on.withOpacity(0.84),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (filteredGroups.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
+                    child: Center(
+                      child: Text('No matching icons',
+                          style: TextStyle(color: on.withOpacity(0.6))),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _WeekdaySelector extends StatelessWidget {
+  final Set<int> selectedDays;
+  final ValueChanged<Set<int>> onChanged;
+  const _WeekdaySelector({required this.selectedDays, required this.onChanged});
+
+  static const _days = [
+    (DateTime.monday, 'Mon', 'M'),
+    (DateTime.tuesday, 'Tue', 'T'),
+    (DateTime.wednesday, 'Wed', 'W'),
+    (DateTime.thursday, 'Thu', 'T'),
+    (DateTime.friday, 'Fri', 'F'),
+    (DateTime.saturday, 'Sat', 'S'),
+    (DateTime.sunday, 'Sun', 'S'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    final isWeekdays = selectedDays.length == 5 &&
+        selectedDays.containsAll(const [1, 2, 3, 4, 5]);
+    final isWeekend = selectedDays.length == 2 &&
+        selectedDays.containsAll(const [6, 7]);
+    final isAllDays = selectedDays.length == 7;
+
+    Widget shortcut(String label, bool active, Set<int> target) => InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onChanged(Set<int>.from(target));
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: active ? kAccent.withOpacity(0.22) : on.withOpacity(0.06),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: active ? kAccent.withOpacity(0.75) : on.withOpacity(0.1),
+              ),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: active ? kAccent : on.withOpacity(0.75),
+              ),
+            ),
+          ),
+        );
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      LayoutBuilder(builder: (ctx, box) {
+        final chipSize = ((box.maxWidth - 36) / 7).clamp(32.0, 42.0).toDouble();
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: _days.map((d) {
+            final sel = selectedDays.contains(d.$1);
+            return Semantics(
+              button: true,
+              selected: sel,
+              label: d.$2,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  final next = Set<int>.from(selectedDays);
+                  if (sel) {
+                    next.remove(d.$1);
+                  } else {
+                    next.add(d.$1);
+                  }
+                  onChanged(next);
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  width: chipSize,
+                  height: chipSize,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: sel ? kAccent.withOpacity(0.26) : on.withOpacity(0.06),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: sel ? kAccent : on.withOpacity(0.1),
+                      width: sel ? 1.6 : 1,
+                    ),
+                  ),
+                  child: Text(
+                    d.$3,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
+                      color: sel ? kAccent : on.withOpacity(0.72),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      }),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 6, children: [
+        shortcut('Weekdays', isWeekdays, const {1, 2, 3, 4, 5}),
+        shortcut('Weekend', isWeekend, const {6, 7}),
+        shortcut('All days', isAllDays, const {1, 2, 3, 4, 5, 6, 7}),
+      ]),
+    ]);
+  }
+}
+
 Future<void> showHabitSheet(BuildContext context, {Habit? habit}) {
-  final name = TextEditingController(text: habit?.name ?? '');
-  String iconKey = habit?.iconKey ?? 'water';
-  String query = '';
-  int target = habit?.target ?? 1;
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
-      final on = onSurf(ctx);
-      final filteredGroups = <String, Map<String, IconData>>{};
-      for (final group in habitIconGroups.entries) {
-        final matches = Map<String, IconData>.fromEntries(group.value.entries.where(
-          (e) => e.key.toLowerCase().contains(query.trim().toLowerCase()),
-        ));
-        if (matches.isNotEmpty) filteredGroups[group.key] = matches;
+    builder: (ctx) => _HabitFormSheet(habit: habit),
+  );
+}
+
+class _HabitFormSheet extends StatefulWidget {
+  final Habit? habit;
+  const _HabitFormSheet({this.habit});
+
+  @override
+  State<_HabitFormSheet> createState() => _HabitFormSheetState();
+}
+
+class _HabitFormSheetState extends State<_HabitFormSheet> {
+  late final TextEditingController _nameCtl;
+  late final TextEditingController _countTargetCtl;
+  late final TextEditingController _countStepCtl;
+  late final TextEditingController _countUnitCtl;
+  late final TextEditingController _timeMinCtl;
+  late final TextEditingController _timeSecCtl;
+
+  late String _iconKey;
+  late bool _isTarget; // false = binary, true = target
+  late String _targetMode; // 'count' | 'time'
+  late bool _everyDay;
+  late Set<int> _weekdays;
+  late bool _reminderEnabled;
+  late TimeOfDay _reminderTime;
+  bool _permissionDenied = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final h = widget.habit;
+    _nameCtl = TextEditingController(text: h?.name ?? '');
+    _iconKey = h?.iconKey ?? 'water';
+    _isTarget = h != null && !h.isBinary;
+    _targetMode = h != null && h.isTime ? 'time' : 'count';
+
+    final initCountTarget = (h != null && h.isCount && h.target > 0) ? h.target : 8;
+    final initCountStep = (h != null && h.isCount && h.step > 0) ? h.step : 1;
+    final initUnit = h != null && h.isCount ? h.unit : '';
+
+    final initTimeSecs = (h != null && h.isTime && h.target > 0) ? h.target : 900;
+    _countTargetCtl = TextEditingController(text: '$initCountTarget');
+    _countStepCtl = TextEditingController(text: '$initCountStep');
+    _countUnitCtl = TextEditingController(text: initUnit);
+    _timeMinCtl = TextEditingController(text: '${initTimeSecs ~/ 60}');
+    _timeSecCtl = TextEditingController(text: (initTimeSecs % 60).toString().padLeft(2, '0'));
+
+    _everyDay = h == null || h.isEveryDay;
+    _weekdays = h == null || h.isEveryDay
+        ? {1, 2, 3, 4, 5}
+        : Set<int>.from(h.weekdays);
+
+    _reminderEnabled = h?.reminderEnabled ?? false;
+    final remMin = h?.reminderMinutes ?? store.nTime['habit'] ?? 480;
+    _reminderTime = TimeOfDay(hour: remMin ~/ 60, minute: remMin % 60);
+    _permissionDenied = _reminderEnabled && !notifier.allowed.value;
+  }
+
+  @override
+  void dispose() {
+    _nameCtl.dispose();
+    _countTargetCtl.dispose();
+    _countStepCtl.dispose();
+    _countUnitCtl.dispose();
+    _timeMinCtl.dispose();
+    _timeSecCtl.dispose();
+    super.dispose();
+  }
+
+  int? get _parsedCountTarget {
+    final v = int.tryParse(_countTargetCtl.text.trim());
+    return (v != null && v > 0) ? v : null;
+  }
+
+  int? get _parsedCountStep {
+    final v = int.tryParse(_countStepCtl.text.trim());
+    return (v != null && v > 0) ? v : null;
+  }
+
+  int? get _parsedTimeSeconds {
+    final mTxt = _timeMinCtl.text.trim();
+    final sTxt = _timeSecCtl.text.trim();
+    if (mTxt.isEmpty && sTxt.isEmpty) return null;
+    final m = int.tryParse(mTxt.isEmpty ? '0' : mTxt);
+    final s = int.tryParse(sTxt.isEmpty ? '0' : sTxt);
+    if (m == null || s == null || m < 0 || s < 0 || s > 59) return null;
+    final total = m * 60 + s;
+    return total > 0 ? total : null;
+  }
+
+  String? get _validationError {
+    if (_nameCtl.text.trim().isEmpty) return 'Enter a habit name';
+    if (_isTarget) {
+      if (_targetMode == 'count') {
+        final t = _parsedCountTarget;
+        final st = _parsedCountStep;
+        if (t == null) return 'Daily target must be at least 1';
+        if (st == null) return 'Amount per tap must be at least 1';
+      } else {
+        if (_parsedTimeSeconds == null) {
+          return 'Enter valid minutes and seconds (0–59), greater than 0s';
+        }
       }
-      return keyboardAwareSheet(
-        ctx,
-        Glass(
-          radius: 30,
-          opacity: isDark(ctx) ? 0.18 : 0.9,
-          padding: const EdgeInsets.all(22),
-          child: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(habit == null ? 'New habit' : 'Edit habit',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: on)),
-              const SizedBox(height: 16),
-              TextField(controller: name, decoration: deco(ctx, 'Habit name (e.g. Drink water)')),
-              const SizedBox(height: 14),
-              TextField(
-                onChanged: (v) => set(() => query = v),
-                decoration: deco(ctx, 'Search habit icons').copyWith(
-                  prefixIcon: const Icon(Icons.search_rounded),
+    }
+    if (!_everyDay && _weekdays.isEmpty) return 'Select at least one weekday';
+    return null;
+  }
+
+  Future<void> _pickIcon() async {
+    final picked = await showHabitIconPicker(context, selectedKey: _iconKey);
+    if (picked != null && mounted) {
+      setState(() => _iconKey = picked);
+    }
+  }
+
+  Future<void> _toggleReminder(bool value) async {
+    if (!value) {
+      setState(() {
+        _reminderEnabled = false;
+        _permissionDenied = false;
+      });
+      return;
+    }
+    await notifier.refreshPermission();
+    var ok = notifier.allowed.value;
+    if (!ok) {
+      ok = await notifier.requestPermission();
+    }
+    if (!mounted) return;
+    setState(() {
+      _reminderEnabled = ok;
+      _permissionDenied = !ok;
+    });
+  }
+
+  Future<void> _pickReminderTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _reminderTime,
+    );
+    if (picked != null && mounted) {
+      setState(() => _reminderTime = picked);
+    }
+  }
+
+  void _save() {
+    if (_validationError != null) return;
+    final cleanName = _nameCtl.text.trim();
+    final type = !_isTarget ? 'binary' : _targetMode;
+    final target = !_isTarget
+        ? 1
+        : (_targetMode == 'count' ? _parsedCountTarget! : _parsedTimeSeconds!);
+    final step = (_isTarget && _targetMode == 'count') ? _parsedCountStep! : 1;
+    final unit = (_isTarget && _targetMode == 'count') ? _countUnitCtl.text.trim() : '';
+    final weekdays = _everyDay ? <int>[] : (_weekdays.toList()..sort());
+    final remMinutes = _reminderEnabled ? _reminderTime.hour * 60 + _reminderTime.minute : null;
+
+    final existing = widget.habit;
+    if (existing == null) {
+      store.addHabit(Habit(
+        id: newId(),
+        name: cleanName,
+        iconKey: _iconKey,
+        type: type,
+        target: target,
+        step: step,
+        unit: unit,
+        weekdays: weekdays,
+        reminderEnabled: _reminderEnabled,
+        reminderMinutes: remMinutes,
+        created: dayKey(DateTime.now()),
+      ));
+    } else {
+      existing.name = cleanName;
+      existing.iconKey = _iconKey;
+      existing.type = type;
+      existing.target = target;
+      existing.step = step;
+      existing.unit = unit;
+      existing.weekdays = Habit._normalizeWeekdays(weekdays);
+      existing.reminderEnabled = _reminderEnabled;
+      existing.reminderMinutes = remMinutes;
+      final promote = existing.progress.entries
+          .where((e) => e.value >= target)
+          .map((e) => e.key)
+          .toList();
+      for (final k in promote) {
+        existing.progress.remove(k);
+        if (!existing.days.contains(k)) existing.days.add(k);
+      }
+      store.updateHabit(existing);
+    }
+    Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    final isEdit = widget.habit != null;
+    final valid = _validationError == null;
+
+    Widget chipBtn({
+      required String label,
+      required bool selected,
+      required VoidCallback onTap,
+      IconData? icon,
+    }) =>
+        Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onTap();
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 140),
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+              decoration: BoxDecoration(
+                color: selected ? kAccent.withOpacity(0.24) : on.withOpacity(0.06),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: selected ? kAccent : on.withOpacity(0.1),
+                  width: selected ? 1.5 : 1,
                 ),
               ),
-              const SizedBox(height: 14),
-              for (final group in filteredGroups.entries) ...[
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 9, top: 3),
-                  child: Text(group.key,
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: on.withOpacity(0.72))),
+              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 16, color: selected ? kAccent : on.withOpacity(0.7)),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: selected ? kAccent : on.withOpacity(0.78),
+                    ),
+                  ),
                 ),
-                Wrap(
-                  spacing: 9,
-                  runSpacing: 9,
-                  children: group.value.entries.map((entry) {
-                    final key = habitIconKey(entry.key);
-                    final selected = key == iconKey;
-                    return Tooltip(
-                      message: entry.key,
-                      child: Semantics(
-                        button: true,
-                        selected: selected,
-                        label: entry.key,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () => set(() => iconKey = key),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 160),
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: selected ? kAccent.withOpacity(0.24) : on.withOpacity(0.07),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: selected ? kAccent : on.withOpacity(0.08), width: selected ? 2 : 1),
-                            ),
-                            child: Icon(entry.value, size: 23, color: selected ? kAccent : on.withOpacity(0.82)),
+              ]),
+            ),
+          ),
+        );
+
+    return keyboardAwareSheet(
+      context,
+      Glass(
+        radius: 28,
+        opacity: isDark(context) ? 0.2 : 0.94,
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(
+              child: Text(isEdit ? 'Edit habit' : 'New habit',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: on)),
+            ),
+            IconButton(
+              tooltip: 'Close',
+              visualDensity: VisualDensity.compact,
+              onPressed: () => Navigator.pop(context),
+              icon: Icon(Icons.close_rounded, color: on.withOpacity(0.72)),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          Flexible(
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                TextField(
+                  controller: _nameCtl,
+                  textCapitalization: TextCapitalization.sentences,
+                  onChanged: (_) => setState(() {}),
+                  decoration: deco(context, 'Habit name (e.g. Drink water)').copyWith(isDense: true),
+                ),
+                const SizedBox(height: 10),
+                InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: _pickIcon,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: on.withOpacity(0.06),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: on.withOpacity(0.09)),
+                    ),
+                    child: Row(children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: kHabit.withOpacity(0.18),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(habitIconData(_iconKey), color: kHabit, size: 21),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('Choose Icon',
+                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: on)),
+                          Text(habitIconLabel(_iconKey),
+                              style: TextStyle(fontSize: 11.5, color: on.withOpacity(0.6))),
+                        ]),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: kAccent.withOpacity(0.18),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Text('Choose',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kAccent)),
+                      ),
+                    ]),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text('Tracking type',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: on.withOpacity(0.72))),
+                const SizedBox(height: 6),
+                Row(children: [
+                  chipBtn(
+                    label: 'Binary',
+                    icon: Icons.check_circle_outline_rounded,
+                    selected: !_isTarget,
+                    onTap: () => setState(() => _isTarget = false),
+                  ),
+                  const SizedBox(width: 8),
+                  chipBtn(
+                    label: 'Target',
+                    icon: Icons.track_changes_rounded,
+                    selected: _isTarget,
+                    onTap: () => setState(() => _isTarget = true),
+                  ),
+                ]),
+                if (_isTarget) ...[
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    chipBtn(
+                      label: 'Count',
+                      icon: Icons.plus_one_rounded,
+                      selected: _targetMode == 'count',
+                      onTap: () => setState(() => _targetMode = 'count'),
+                    ),
+                    const SizedBox(width: 8),
+                    chipBtn(
+                      label: 'Time',
+                      icon: Icons.timer_outlined,
+                      selected: _targetMode == 'time',
+                      onTap: () => setState(() => _targetMode = 'time'),
+                    ),
+                  ]),
+                  const SizedBox(height: 10),
+                  if (_targetMode == 'count') ...[
+                    Row(children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _countTargetCtl,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(5),
+                          ],
+                          onChanged: (_) => setState(() {}),
+                          decoration: deco(context, 'Daily target').copyWith(
+                            isDense: true,
+                            errorText: _countTargetCtl.text.isNotEmpty && _parsedCountTarget == null
+                                ? 'Min 1'
+                                : null,
                           ),
                         ),
                       ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 14),
-              ],
-              if (filteredGroups.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Center(child: Text('No matching icons', style: TextStyle(color: on.withOpacity(0.6)))),
-                ),
-              const Divider(height: 20),
-              Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Daily target',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: on)),
-                    Text(
-                      target == 1 ? 'Complete once a day' : 'Complete $target times to finish the day',
-                      style: TextStyle(fontSize: 12, color: on.withOpacity(0.6)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _countStepCtl,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(4),
+                          ],
+                          onChanged: (_) => setState(() {}),
+                          decoration: deco(context, 'Per tap').copyWith(
+                            isDense: true,
+                            errorText: _countStepCtl.text.isNotEmpty && _parsedCountStep == null
+                                ? 'Min 1'
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ]),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _countUnitCtl,
+                      onChanged: (_) => setState(() {}),
+                      decoration: deco(context, 'Unit (optional, e.g. pages, glasses, km)')
+                          .copyWith(isDense: true),
                     ),
+                  ] else ...[
+                    Row(children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _timeMinCtl,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(3),
+                          ],
+                          onChanged: (_) => setState(() {}),
+                          decoration: deco(context, 'Minutes').copyWith(isDense: true),
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(':', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _timeSecCtl,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(2),
+                          ],
+                          onChanged: (_) => setState(() {}),
+                          decoration: deco(context, 'Seconds (0–59)').copyWith(isDense: true),
+                        ),
+                      ),
+                    ]),
+                    if (_parsedTimeSeconds == null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text('Enter a positive duration with seconds 0–59.',
+                            style: TextStyle(fontSize: 11.5, color: kBad)),
+                      ),
+                  ],
+                ],
+                const SizedBox(height: 12),
+                Text('Repeat',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: on.withOpacity(0.72))),
+                const SizedBox(height: 6),
+                Row(children: [
+                  chipBtn(
+                    label: 'Every day',
+                    selected: _everyDay,
+                    onTap: () => setState(() => _everyDay = true),
+                  ),
+                  const SizedBox(width: 8),
+                  chipBtn(
+                    label: 'Selected weekdays',
+                    selected: !_everyDay,
+                    onTap: () => setState(() {
+                      _everyDay = false;
+                      if (_weekdays.isEmpty) _weekdays = {1, 2, 3, 4, 5};
+                    }),
+                  ),
+                ]),
+                if (!_everyDay) ...[
+                  const SizedBox(height: 10),
+                  _WeekdaySelector(
+                    selectedDays: _weekdays,
+                    onChanged: (next) => setState(() => _weekdays = next),
+                  ),
+                  if (_weekdays.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text('Pick at least one day.',
+                          style: TextStyle(fontSize: 11.5, color: kBad)),
+                    ),
+                ],
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: on.withOpacity(0.05),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Icon(
+                        _reminderEnabled
+                            ? Icons.notifications_active_rounded
+                            : Icons.notifications_none_rounded,
+                        size: 20,
+                        color: _reminderEnabled ? kAccent : on.withOpacity(0.6),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text('Daily reminder',
+                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: on)),
+                      ),
+                      if (_reminderEnabled)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: _pickReminderTime,
+                          child: Container(
+                            margin: const EdgeInsets.only(right: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: kAccent.withOpacity(0.18),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              _reminderTime.format(context),
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                color: kAccent,
+                              ),
+                            ),
+                          ),
+                        ),
+                      Switch(
+                        value: _reminderEnabled,
+                        activeTrackColor: kAccent,
+                        onChanged: _toggleReminder,
+                      ),
+                    ]),
+                    if (_permissionDenied)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4, bottom: 6),
+                        child: Row(children: [
+                          const Expanded(
+                            child: Text(
+                              'Notifications are blocked. Allow them in Settings to schedule reminders.',
+                              style: TextStyle(fontSize: 11.5, color: kBad),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: openAppSettings,
+                            child: const Text('Settings'),
+                          ),
+                        ]),
+                      ),
                   ]),
                 ),
-                IconButton.filledTonal(
-                  onPressed: target > 1 ? () => set(() => target--) : null,
-                  icon: const Icon(Icons.remove_rounded),
-                ),
-                SizedBox(
-                  width: 38,
-                  child: Center(child: Text('$target',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: on))),
-                ),
-                IconButton.filledTonal(
-                  onPressed: target < 20 ? () => set(() => target++) : null,
-                  icon: const Icon(Icons.add_rounded),
-                ),
+                const SizedBox(height: 6),
               ]),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: kAccent, padding: const EdgeInsets.symmetric(vertical: 15)),
-                  onPressed: () {
-                    if (name.text.trim().isEmpty) return;
-                    if (habit == null) {
-                      store.addHabit(Habit(
-                        id: newId(), name: name.text.trim(), iconKey: iconKey,
-                        target: target, created: dayKey(DateTime.now()),
-                      ));
-                    } else {
-                      habit.name = name.text.trim();
-                      habit.iconKey = iconKey;
-                      habit.target = target;
-                      final promote = habit.progress.entries
-                          .where((e) => e.value >= target).map((e) => e.key).toList();
-                      for (final k in promote) {
-                        habit.progress.remove(k);
-                        if (!habit.days.contains(k)) habit.days.add(k);
-                      }
-                      store.updateHabit(habit);
-                    }
-                    Navigator.pop(ctx);
-                  },
-                  child: Text(habit == null ? 'Add habit' : 'Save changes', style: const TextStyle(fontSize: 16)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: kAccent,
+                disabledBackgroundColor: on.withOpacity(0.14),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+              ),
+              onPressed: valid ? _save : null,
+              child: Text(
+                isEdit ? 'Save changes' : 'Add Habit',
+                style: TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: valid ? Colors.white : on.withOpacity(0.45),
                 ),
               ),
-            ]),
+            ),
           ),
-        ),
-      );
-    }),
-  );
+        ]),
+      ),
+    );
+  }
 }
 
 // ───────────────────────── assignments ─────────────────────────
@@ -3091,6 +3933,10 @@ class Notifier {
         final a = store.assignments.where((x) => x.id == p[1]);
         return a.isEmpty || a.first.done;
       }
+      if (p[0] == 'habit_item') {
+        final h = store.habits.where((x) => x.id == p[1]);
+        return h.isEmpty || !h.first.reminderEnabled;
+      }
       if (p[0] == 'att') return store.attendance.containsKey(p[1]);
       return false;
     });
@@ -3113,18 +3959,37 @@ class Notifier {
     if (on['habit'] == true && store.habits.isNotEmpty) {
       for (var i = 0; i < 14; i++) {
         final day = DateTime(today.year, today.month, today.day + i);
+        final scheduled = store.habits.where((h) => h.isScheduledOn(day)).toList();
+        if (scheduled.isEmpty) continue;
         String body;
         if (i == 0) {
-          final left = store.habits.where((h) => !h.days.contains(dayKey(day))).toList();
+          final left = scheduled.where((h) => !h.days.contains(dayKey(day))).toList();
           if (left.isEmpty) continue;
           body = left.length == 1
               ? 'Still to do today: ${left.first.name}'
               : '${left.length} habits left today: ${left.take(3).map((h) => h.name).join(", ")}${left.length > 3 ? "..." : ""}';
         } else {
-          final n = store.habits.length;
+          final n = scheduled.length;
           body = 'Check in on your $n habit${n == 1 ? "" : "s"} today';
         }
         add('habit:${dayKey(day)}', 'habit', 'Habit check-in', body, at(day, tm['habit']!));
+      }
+    }
+
+    for (final h in store.habits) {
+      if (!h.reminderEnabled || h.reminderMinutes == null) continue;
+      for (var i = 0; i < 14; i++) {
+        final day = DateTime(today.year, today.month, today.day + i);
+        if (!h.isScheduledOn(day)) continue;
+        if (i == 0 && h.days.contains(dayKey(day))) continue;
+        final subtitle = h.isBinary ? 'Time to complete your habit' : 'Daily target: ${h.targetSummary}';
+        add(
+          'habit_item:${h.id}:${dayKey(day)}',
+          'habit',
+          h.name,
+          subtitle,
+          at(day, h.reminderMinutes!),
+        );
       }
     }
 
@@ -3229,47 +4094,65 @@ class Notifier {
 // ───────────────────────── notification UI ─────────────────────────
 DateTime? _lastPush;
 
-/// Pushes a screen with a horizontal slide and fade: the new screen enters from
-/// the right and the one below drifts left; going back plays the reverse.
-/// A second tap within 600 ms is ignored, so a destination is never pushed twice.
+/// Pushes a screen with a fluid horizontal drift and fade: the new screen enters
+/// from the right and the one below drifts subtly left; going back plays the reverse.
+/// A rapid double-tap within 260 ms is ignored so a destination is never pushed twice.
 Future<void> openScreen(BuildContext context, Widget page) {
   final now = DateTime.now();
-  if (_lastPush != null && now.difference(_lastPush!) < const Duration(milliseconds: 600)) {
+  if (_lastPush != null && now.difference(_lastPush!) < const Duration(milliseconds: 260)) {
     return Future.value();
   }
   _lastPush = now;
+  final reduce = MediaQuery.disableAnimationsOf(context);
   return Navigator.of(context).push(PageRouteBuilder(
-    transitionDuration: const Duration(milliseconds: 320),
-    reverseTransitionDuration: const Duration(milliseconds: 280),
+    transitionDuration: reduce ? Duration.zero : const Duration(milliseconds: 260),
+    reverseTransitionDuration: reduce ? Duration.zero : const Duration(milliseconds: 220),
     pageBuilder: (_, __, ___) => page,
-    transitionsBuilder: (_, anim, secondary, child) {
+    transitionsBuilder: (ctx, anim, secondary, child) {
+      if (MediaQuery.disableAnimationsOf(ctx)) return child;
       final inC = CurvedAnimation(
           parent: anim, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
       final outC = CurvedAnimation(
           parent: secondary, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+      final fadeIn = CurvedAnimation(
+          parent: anim,
+          curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
+          reverseCurve: Curves.easeIn);
       return SlideTransition(
-        position: Tween<Offset>(begin: Offset.zero, end: const Offset(-0.18, 0)).animate(outC),
+        position: Tween<Offset>(begin: Offset.zero, end: const Offset(-0.09, 0)).animate(outC),
         child: SlideTransition(
-          position: Tween<Offset>(begin: const Offset(0.35, 0), end: Offset.zero).animate(inC),
-          child: FadeTransition(opacity: inC, child: child),
+          position: Tween<Offset>(begin: const Offset(0.16, 0), end: Offset.zero).animate(inC),
+          child: FadeTransition(opacity: fadeIn, child: child),
         ),
       );
     },
   ));
 }
 
-/// Used for the first (home) route so it only drifts left when a screen is pushed
-/// over it, instead of Material's default zoom, matching openScreen.
+/// Used for MaterialPageRoute and the first (home) route so transitions stay
+/// consistent with openScreen and respect reduced-motion preferences.
 class _DriftTransitions extends PageTransitionsBuilder {
   const _DriftTransitions();
   @override
   Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
       Animation<double> secondaryAnimation, Widget child) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
     final out = CurvedAnimation(
         parent: secondaryAnimation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-    return SlideTransition(
-      position: Tween<Offset>(begin: Offset.zero, end: const Offset(-0.18, 0)).animate(out),
+    final drifted = SlideTransition(
+      position: Tween<Offset>(begin: Offset.zero, end: const Offset(-0.09, 0)).animate(out),
       child: child,
+    );
+    if (route.isFirst) return drifted;
+    final inC = CurvedAnimation(
+        parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+    final fadeIn = CurvedAnimation(
+        parent: animation,
+        curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
+        reverseCurve: Curves.easeIn);
+    return SlideTransition(
+      position: Tween<Offset>(begin: const Offset(0.16, 0), end: Offset.zero).animate(inC),
+      child: FadeTransition(opacity: fadeIn, child: drifted),
     );
   }
 }
@@ -3723,9 +4606,9 @@ class NotificationSettingsPage extends StatelessWidget {
 
 
 // ───────────────────────── motion system ─────────────────────────
-const kRevealDuration = Duration(milliseconds: 400);
-const int kStaggerMs = 70;
-const double kRevealShift = 18;
+const kRevealDuration = Duration(milliseconds: 240);
+const int kStaggerMs = 30;
+const double kRevealShift = 10;
 
 class _RevealData extends InheritedWidget {
   final Set<String> seen;
@@ -3798,7 +4681,7 @@ class _RevealState extends State<Reveal> {
     if (top < h - 100) {
       _pos?.removeListener(_check);
       _seen?.add(widget.id);
-      final delay = _first ? (widget.index < 8 ? widget.index : 8) * kStaggerMs : 0;
+      final delay = _first ? (widget.index < 5 ? widget.index : 5) * kStaggerMs : 0;
       if (delay == 0) {
         setState(() => _shown = true);
       } else {
@@ -3909,18 +4792,18 @@ class _AnimatedPageState extends State<AnimatedPage> {
   Widget build(BuildContext context) {
     final reduce = MediaQuery.disableAnimationsOf(context);
     return AnimatedSwitcher(
-      duration: reduce ? Duration.zero : const Duration(milliseconds: 300),
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 240),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       transitionBuilder: (child, anim) {
         final incoming = child.key == ValueKey<int>(widget.index);
-        final dx = 0.12 * _dir;
+        final dx = 0.06 * _dir;
         final slide = SlideTransition(
           position: Tween<Offset>(begin: Offset(incoming ? dx : -dx, 0), end: Offset.zero)
               .animate(anim),
           child: child,
         );
-        return incoming ? slide : FadeTransition(opacity: anim, child: slide);
+        return FadeTransition(opacity: anim, child: slide);
       },
       child: KeyedSubtree(key: ValueKey<int>(widget.index), child: widget.pages[widget.index]),
     );
@@ -3948,8 +4831,9 @@ HDay habitDay(Habit h, DateTime d, DateTime today) {
   final k = dayKey(d);
   if (h.days.contains(k)) return HDay.complete;
   if ((h.progress[k] ?? 0) > 0) return HDay.partial;
-  final c = h.created == null ? today : DateTime.parse(h.created!);
-  if (d.isBefore(c)) return HDay.inactive;
+  if (!h.isScheduledOn(d)) return HDay.inactive;
+  final c = h.created == null ? today : (DateTime.tryParse(h.created!) ?? today);
+  if (d.isBefore(dateOnly(c))) return HDay.inactive;
   if (d.isBefore(today)) return HDay.missed;
   return HDay.upcoming;
 }
@@ -3980,24 +4864,30 @@ class HabitsTodayCard extends StatelessWidget {
       listenable: store,
       builder: (c, _) {
         final on = onSurf(c);
-        final total = store.habits.length;
-        final key = dayKey(DateTime.now());
+        final today = dateOnly(DateTime.now());
+        final key = dayKey(today);
+        final active = store.habits
+            .where((h) => h.isScheduledOn(today) || h.days.contains(key) || (h.progress[key] ?? 0) > 0)
+            .toList();
+        final total = active.length;
         var done = 0;
         var sum = 0.0;
-        for (final h in store.habits) {
+        for (final h in active) {
           if (h.days.contains(key)) {
             done++;
             sum += 1;
           } else {
             final cn = h.progress[key] ?? 0;
-            if (cn > 0) sum += cn / h.target;
+            if (cn > 0) sum += (cn / (h.target > 0 ? h.target : 1)).clamp(0.0, 1.0);
           }
         }
-        var pct = total == 0 ? 0 : (sum * 100 / total).round();
-        if (done < total && pct > 99) pct = 99;
+        var pct = total == 0 ? (store.habits.isEmpty ? 0 : 100) : (sum * 100 / total).round();
+        if (total > 0 && done < total && pct > 99) pct = 99;
         String msg;
-        if (total == 0) {
+        if (store.habits.isEmpty) {
           msg = 'Add a habit to get started';
+        } else if (total == 0) {
+          msg = 'Rest day today';
         } else if (pct == 100) {
           msg = 'All habits completed!';
         } else if (pct >= 75) {
@@ -4019,7 +4909,9 @@ class HabitsTodayCard extends StatelessWidget {
               child: Stack(alignment: Alignment.center, children: [
                 TweenAnimationBuilder<double>(
                   tween: Tween<double>(begin: 0, end: pct / 100),
-                  duration: const Duration(milliseconds: 700),
+                  duration: MediaQuery.disableAnimationsOf(c)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 520),
                   curve: Curves.easeOutCubic,
                   builder: (ctx, v, _) => CustomPaint(
                     size: const Size.square(96),
@@ -4043,7 +4935,10 @@ class HabitsTodayCard extends StatelessWidget {
                 Text('Habits Today',
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: on)),
                 const SizedBox(height: 2),
-                Text('$done/$total completed',
+                Text(
+                    total == 0 && store.habits.isNotEmpty
+                        ? 'None scheduled today'
+                        : '$done/$total completed',
                     style: TextStyle(fontSize: 13, color: on.withOpacity(0.6))),
                 const SizedBox(height: 10),
                 AnimatedSwitcher(
@@ -4097,19 +4992,7 @@ class HabitReorderList extends StatelessWidget {
 
 
 void openHabitDetailPage(BuildContext context, Habit habit) {
-  Navigator.of(context).push(PageRouteBuilder<void>(
-    transitionDuration: const Duration(milliseconds: 280),
-    reverseTransitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (_, animation, __) => HabitDetailPage(habitId: habit.id),
-    transitionsBuilder: (_, animation, __, child) => FadeTransition(
-      opacity: CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-      child: SlideTransition(
-        position: Tween<Offset>(begin: const Offset(0.035, 0), end: Offset.zero)
-            .animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
-        child: child,
-      ),
-    ),
-  ));
+  openScreen(context, HabitDetailPage(habitId: habit.id));
 }
 
 class HabitDetailPage extends StatefulWidget {
@@ -4135,9 +5018,14 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
         }
         final habit = matches.first;
         final on = onSurf(context);
+        final reduce = MediaQuery.disableAnimationsOf(context);
+        final remMin = habit.reminderMinutes;
+        final remLabel = habit.reminderEnabled && remMin != null
+            ? TimeOfDay(hour: remMin ~/ 60, minute: remMin % 60).format(context)
+            : null;
         return screenFrame(context, Column(children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
             child: Row(children: [
               GlassIconBtn(Icons.arrow_back_ios_new_rounded, () => Navigator.of(context).pop()),
               const SizedBox(width: 14),
@@ -4156,7 +5044,26 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
               ),
             ]),
           ),
-          Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 28), children: [
+          Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(16, 2, 16, 28), children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Wrap(spacing: 8, runSpacing: 6, children: [
+                Pill(habit.scheduleSummary, kAccent),
+                Pill(habit.targetSummary, kHabit),
+                if (remLabel != null) Pill('Reminder · $remLabel', kWarn),
+              ]),
+            ),
+            if (!habit.isBinary) ...[
+              Glass(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                child: Row(children: [
+                  Expanded(child: HabitProgressBar(habit: habit)),
+                  const SizedBox(width: 12),
+                  HabitCompletionButton(habit: habit, size: 42),
+                ]),
+              ),
+              const SizedBox(height: 10),
+            ],
             Row(children: [
               const Expanded(child: SectionTitle('Calendar')),
               Text(editing ? 'Editing' : 'View only', style: TextStyle(fontSize: 11, color: editing ? kHabit : on.withOpacity(0.5), fontWeight: FontWeight.w700)),
@@ -4211,12 +5118,17 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
               ),
             ]),
             AnimatedSwitcher(
-              duration: const Duration(milliseconds: 260),
+              duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               child: HabitHistoryChart(
-                key: ValueKey('${historyPeriod}|${historyAnchor.year}-${historyAnchor.month}-${historyAnchor.day}|${habit.days.join("|")}|${habit.progress}'),
-                habit: habit, period: historyPeriod, selectedMonth: historyAnchor),
+                key: ValueKey(
+                  '$historyPeriod|${dayKey(historyAnchor)}|${habit.days.join(",")}|${habit.progress.entries.map((e) => "${e.key}:${e.value}").join(",")}',
+                ),
+                habit: habit,
+                period: historyPeriod,
+                selectedMonth: historyAnchor,
+              ),
             ),
           ])),
         ]));
@@ -4226,14 +5138,14 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
 
   DateTime _periodStart(DateTime date, String period) {
     final d = dateOnly(date);
-    if (period == 'Week') return d.subtract(Duration(days: d.weekday - 1));
+    if (period == 'Week') return addDays(d, -(d.weekday - 1));
     if (period == 'Quarter') return DateTime(d.year, ((d.month - 1) ~/ 3) * 3 + 1);
     if (period == 'Year') return DateTime(d.year);
     return DateTime(d.year, d.month);
   }
 
   DateTime _shiftHistory(DateTime anchor, String period, int amount) {
-    if (period == 'Week') return anchor.add(Duration(days: 7 * amount));
+    if (period == 'Week') return addDays(anchor, 7 * amount);
     if (period == 'Quarter') return DateTime(anchor.year, anchor.month + 3 * amount);
     if (period == 'Year') return DateTime(anchor.year + amount);
     return DateTime(anchor.year, anchor.month + amount);
@@ -4241,8 +5153,12 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
 
   String _historyLabel(DateTime anchor, String period) {
     if (period == 'Week') {
-      final end = anchor.add(const Duration(days: 6));
-      return '${DateFormat('d MMM').format(anchor)}–${DateFormat('d MMM yyyy').format(end)}';
+      final start = addDays(dateOnly(anchor), -(dateOnly(anchor).weekday - 1));
+      final end = addDays(start, 6);
+      if (start.year != end.year) {
+        return '${DateFormat('d MMM yyyy').format(start)}–${DateFormat('d MMM yyyy').format(end)}';
+      }
+      return '${DateFormat('d MMM').format(start)}–${DateFormat('d MMM yyyy').format(end)}';
     }
     if (period == 'Quarter') return 'Q${((anchor.month - 1) ~/ 3) + 1} ${anchor.year}';
     if (period == 'Year') return '${anchor.year}';
@@ -4300,6 +5216,7 @@ class HabitCalendarHeatmap extends StatefulWidget {
 
 class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
   late DateTime _selectedMonth;
+  int _monthDir = 1;
 
   @override
   void initState() {
@@ -4314,13 +5231,22 @@ class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
     if (oldWidget.habit.id != widget.habit.id) {
       final now = DateTime.now();
       _selectedMonth = DateTime(now.year, now.month);
+      _monthDir = 1;
     }
+  }
+
+  void _shiftMonth(int delta) {
+    setState(() {
+      _monthDir = delta >= 0 ? 1 : -1;
+      _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month + delta);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final now = dateOnly(DateTime.now());
     final on = onSurf(context);
+    final reduce = MediaQuery.disableAnimationsOf(context);
     return Glass(
       padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -4328,126 +5254,279 @@ class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
           IconButton(
             visualDensity: VisualDensity.compact,
             tooltip: 'Previous month',
-            onPressed: () => setState(() => _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month - 1)),
+            onPressed: () => _shiftMonth(-1),
             icon: const Icon(Icons.chevron_left_rounded),
           ),
           Expanded(
-            child: Center(
-              child: Text(DateFormat('MMMM yyyy').format(_selectedMonth),
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: on)),
+            child: AnimatedSwitcher(
+              duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: child,
+              ),
+              child: Center(
+                key: ValueKey('cal_hdr_${_selectedMonth.year}_${_selectedMonth.month}'),
+                child: Text(DateFormat('MMMM yyyy').format(_selectedMonth),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: on)),
+              ),
             ),
           ),
           IconButton(
             visualDensity: VisualDensity.compact,
             tooltip: 'Next month',
-            onPressed: () => setState(() => _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month + 1)),
+            onPressed: () => _shiftMonth(1),
             icon: const Icon(Icons.chevron_right_rounded),
           ),
         ]),
-        if (widget.editing)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Text('Select a past or current date to update its status.',
-              style: TextStyle(fontSize: 11, color: on.withOpacity(0.58))),
+        AnimatedSize(
+          duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: widget.editing
+              ? Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text('Select a past or current date to update its status.',
+                    style: TextStyle(fontSize: 11, color: on.withOpacity(0.58))),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+        AnimatedSize(
+          duration: reduce ? Duration.zero : const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          clipBehavior: Clip.hardEdge,
+          child: AnimatedSwitcher(
+            duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            layoutBuilder: (currentChild, previousChildren) => Stack(
+              alignment: Alignment.topCenter,
+              clipBehavior: Clip.none,
+              children: [
+                for (final prev in previousChildren)
+                  Positioned(top: 0, left: 0, right: 0, child: prev),
+                if (currentChild != null) currentChild,
+              ],
+            ),
+            transitionBuilder: (child, anim) {
+              if (reduce) return child;
+              final isIncoming = child.key == ValueKey('cal_${_selectedMonth.year}_${_selectedMonth.month}');
+              final offsetX = (isIncoming ? 0.05 : -0.05) * _monthDir;
+              return FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                  position: Tween<Offset>(begin: Offset(offsetX, 0), end: Offset.zero).animate(anim),
+                  child: child,
+                ),
+              );
+            },
+            child: KeyedSubtree(
+              key: ValueKey('cal_${_selectedMonth.year}_${_selectedMonth.month}'),
+              child: _month(context, _selectedMonth, now, on, reduce),
+            ),
           ),
-        _month(context, _selectedMonth, now, on),
+        ),
       ]),
     );
   }
 
-  Widget _month(BuildContext context, DateTime month, DateTime today, Color on) {
+  Widget _month(BuildContext context, DateTime month, DateTime today, Color on, bool reduce) {
     final first = DateTime(month.year, month.month, 1);
     final offset = first.weekday - 1;
     final count = DateUtils.getDaysInMonth(month.year, month.month);
     final completed = widget.habit.days.toSet();
     final weeks = ((offset + count + 6) ~/ 7);
-    return Center(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          for (final label in const ['M','T','W','T','F','S','S'])
-            SizedBox(width: 37, height: 25, child: Center(
-              child: Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: on.withOpacity(0.48))))),
-        ]),
-        for (int week = 0; week < weeks; week++)
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: List.generate(7, (weekday) {
-            final day = week * 7 + weekday - offset + 1;
-            if (day < 1 || day > count) return const SizedBox(width: 37, height: 37);
-            final date = DateTime(month.year, month.month, day);
-            final future = date.isAfter(today);
-            final done = completed.contains(dayKey(date));
-            final isToday = sameDay(date, today);
-            final fill = done ? kHabit : on.withOpacity(future ? 0.025 : 0.075);
-            return SizedBox(
-              width: 37, height: 37,
-              child: Padding(
-                padding: const EdgeInsets.all(3),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(9),
-                    onTap: widget.editing && !future ? () => widget.onDateTap(date) : null,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: fill,
-                        borderRadius: BorderRadius.circular(9),
-                        border: Border.all(
-                          color: isToday ? kAccent : (widget.editing && !future ? kAccent.withOpacity(0.34) : on.withOpacity(0.045)),
-                          width: isToday ? 1.8 : 1,
-                        ),
-                      ),
-                      child: Text('$day', style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: done || isToday ? FontWeight.w800 : FontWeight.w500,
-                        color: done ? Colors.white : on.withOpacity(future ? 0.22 : 0.7))),
-                    ),
-                  ),
+    return LayoutBuilder(builder: (context, constraints) {
+      final cellSize = (constraints.maxWidth / 7).clamp(32.0, 42.0).toDouble();
+      return Center(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (final label in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+              SizedBox(
+                width: cellSize,
+                height: 25,
+                child: Center(
+                  child: Text(label,
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: on.withOpacity(0.48))),
                 ),
               ),
-            );
-          })),
-      ]),
-    );
+          ]),
+          for (int week = 0; week < weeks; week++)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(7, (weekday) {
+                final day = week * 7 + weekday - offset + 1;
+                if (day < 1 || day > count) return SizedBox(width: cellSize, height: cellSize);
+                final date = DateTime(month.year, month.month, day);
+                final k = dayKey(date);
+                final future = date.isAfter(today);
+                final done = completed.contains(k);
+                final partial = !done && (widget.habit.progress[k] ?? 0) > 0;
+                final scheduled = widget.habit.isScheduledOn(date);
+                final isToday = sameDay(date, today);
+                final fill = done
+                    ? kHabit
+                    : (partial
+                        ? kPartial.withOpacity(0.28)
+                        : on.withOpacity(future ? 0.025 : (scheduled ? 0.075 : 0.03)));
+                return SizedBox(
+                  width: cellSize,
+                  height: cellSize,
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(9),
+                        onTap: widget.editing && !future ? () => widget.onDateTap(date) : null,
+                        child: AnimatedContainer(
+                          duration: reduce ? Duration.zero : const Duration(milliseconds: 160),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: fill,
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(
+                              color: isToday
+                                  ? kAccent
+                                  : (partial
+                                      ? kPartial.withOpacity(0.75)
+                                      : (widget.editing && !future
+                                          ? kAccent.withOpacity(0.34)
+                                          : on.withOpacity(0.045))),
+                              width: isToday ? 1.8 : 1,
+                            ),
+                          ),
+                          child: Text(
+                            '$day',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: done || isToday || partial ? FontWeight.w800 : FontWeight.w500,
+                              color: done
+                                  ? Colors.white
+                                  : (partial
+                                      ? on
+                                      : on.withOpacity(future ? 0.22 : (scheduled ? 0.72 : 0.36))),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+        ]),
+      );
+    });
   }
 }
 
 class _HabitBucket {
   final String label;
   final int value;
-  const _HabitBucket(this.label, this.value);
+  final double partialRatio;
+  const _HabitBucket(this.label, this.value, {this.partialRatio = 0});
 }
 
-List<_HabitBucket> _habitBuckets(Habit habit, String period, [DateTime? selectedPeriod]) {
-  final dates = habit.days.map(DateTime.parse).map(dateOnly).toSet();
-  final anchor = selectedPeriod ?? DateTime(DateTime.now().year, DateTime.now().month);
-  final start = period == 'Week'
-      ? anchor.subtract(Duration(days: anchor.weekday - 1))
-      : period == 'Quarter'
-          ? DateTime(anchor.year, ((anchor.month - 1) ~/ 3) * 3 + 1)
-          : period == 'Year'
-              ? DateTime(anchor.year)
-              : DateTime(anchor.year, anchor.month);
-  if (period == 'Week') {
-    return List.generate(7, (i) {
-      final day = start.add(Duration(days: i));
-      return _HabitBucket(DateFormat('E d').format(day), dates.contains(day) ? 1 : 0);
-    });
-  }
-  if (period == 'Month') {
-    final daysInMonth = DateUtils.getDaysInMonth(start.year, start.month);
-    return List.generate(daysInMonth, (i) {
-      final day = DateTime(start.year, start.month, i + 1);
-      return _HabitBucket('${i + 1}', dates.contains(day) ? 1 : 0);
-    });
-  }
-  final monthCount = period == 'Quarter' ? 3 : 12;
-  return List.generate(monthCount, (i) {
-    final month = DateTime(start.year, start.month + i);
-    final value = dates.where((d) => d.year == month.year && d.month == month.month).length;
-    return _HabitBucket(DateFormat('MMM').format(month), value);
+class HabitHistoryReport {
+  final DateTime start;
+  final DateTime end;
+  final List<_HabitBucket> buckets;
+  final int totalCompleted;
+  final int totalDays;
+  final int scheduledDays;
+  final bool hasPartial;
+  const HabitHistoryReport({
+    required this.start,
+    required this.end,
+    required this.buckets,
+    required this.totalCompleted,
+    required this.totalDays,
+    required this.scheduledDays,
+    required this.hasPartial,
   });
 }
+
+HabitHistoryReport computeHabitHistory(Habit habit, String period, [DateTime? selectedPeriod]) {
+  final dates = <DateTime>{};
+  for (final raw in habit.days) {
+    final parsed = DateTime.tryParse(raw);
+    if (parsed != null) dates.add(dateOnly(parsed));
+  }
+  final now = dateOnly(DateTime.now());
+  final anchor = dateOnly(selectedPeriod ?? DateTime(now.year, now.month, period == 'Week' ? now.day : 1));
+  final target = habit.target > 0 ? habit.target : 1;
+
+  late final DateTime start;
+  late final DateTime end;
+  late final List<_HabitBucket> buckets;
+
+  if (period == 'Week') {
+    start = addDays(anchor, -(anchor.weekday - 1));
+    end = addDays(start, 6);
+    buckets = List.generate(7, (i) {
+      final day = addDays(start, i);
+      final done = dates.contains(day);
+      final prog = done ? 0 : (habit.progress[dayKey(day)] ?? 0);
+      final partial = (!done && prog > 0) ? (prog / target).clamp(0.08, 0.96).toDouble() : 0.0;
+      return _HabitBucket(DateFormat('E d').format(day), done ? 1 : 0, partialRatio: partial);
+    });
+  } else if (period == 'Month') {
+    start = DateTime(anchor.year, anchor.month, 1);
+    final daysInMonth = DateUtils.getDaysInMonth(start.year, start.month);
+    end = DateTime(start.year, start.month, daysInMonth);
+    buckets = List.generate(daysInMonth, (i) {
+      final day = DateTime(start.year, start.month, i + 1);
+      final done = dates.contains(day);
+      final prog = done ? 0 : (habit.progress[dayKey(day)] ?? 0);
+      final partial = (!done && prog > 0) ? (prog / target).clamp(0.08, 0.96).toDouble() : 0.0;
+      return _HabitBucket('${i + 1}', done ? 1 : 0, partialRatio: partial);
+    });
+  } else if (period == 'Quarter') {
+    final qStartMonth = ((anchor.month - 1) ~/ 3) * 3 + 1;
+    start = DateTime(anchor.year, qStartMonth, 1);
+    end = DateTime(anchor.year, qStartMonth + 3, 0);
+    buckets = List.generate(3, (i) {
+      final month = DateTime(start.year, start.month + i, 1);
+      final value = dates.where((d) => d.year == month.year && d.month == month.month).length;
+      return _HabitBucket(DateFormat('MMM').format(month), value);
+    });
+  } else {
+    start = DateTime(anchor.year, 1, 1);
+    end = DateTime(anchor.year, 12, 31);
+    buckets = List.generate(12, (i) {
+      final month = DateTime(start.year, i + 1, 1);
+      final value = dates.where((d) => d.year == month.year && d.month == month.month).length;
+      return _HabitBucket(DateFormat('MMM').format(month), value);
+    });
+  }
+
+  var totalCompleted = 0;
+  var totalDays = 0;
+  var scheduledDays = 0;
+  var hasPartial = false;
+  for (var d = start; !d.isAfter(end); d = addDays(d, 1)) {
+    totalDays++;
+    if (habit.isScheduledOn(d)) scheduledDays++;
+    if (dates.contains(d)) totalCompleted++;
+    if ((habit.progress[dayKey(d)] ?? 0) > 0) hasPartial = true;
+  }
+
+  return HabitHistoryReport(
+    start: start,
+    end: end,
+    buckets: buckets,
+    totalCompleted: totalCompleted,
+    totalDays: totalDays,
+    scheduledDays: scheduledDays,
+    hasPartial: hasPartial,
+  );
+}
+
+List<_HabitBucket> _habitBuckets(Habit habit, String period, [DateTime? selectedPeriod]) =>
+    computeHabitHistory(habit, period, selectedPeriod).buckets;
 
 class HabitHistoryChart extends StatelessWidget {
   final Habit habit;
@@ -4456,34 +5535,75 @@ class HabitHistoryChart extends StatelessWidget {
   const HabitHistoryChart({super.key, required this.habit, required this.period, this.selectedMonth});
   @override
   Widget build(BuildContext context) {
-    final buckets = _habitBuckets(habit, period, selectedMonth);
+    final report = computeHabitHistory(habit, period, selectedMonth);
+    final buckets = report.buckets;
     final on = onSurf(context);
+    final reduce = MediaQuery.disableAnimationsOf(context);
     final maxValue = buckets.fold<int>(0, (m, b) => m > b.value ? m : b.value);
+    final denom = habit.isEveryDay ? report.totalDays : report.scheduledDays;
+    final pct = denom > 0 ? ((report.totalCompleted * 100) / denom).round().clamp(0, 100) : 0;
+    final summaryText =
+        '${report.totalCompleted} ${report.totalCompleted == 1 ? 'day' : 'days'} completed';
+    final rateText = denom > 0 ? '$pct% of $denom ${habit.isEveryDay ? 'days' : 'scheduled'}' : 'No scheduled days';
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Glass(padding: const EdgeInsets.fromLTRB(12, 16, 12, 14), child: Column(children: [
-        if (habit.days.isEmpty)
-          Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('No completed days recorded yet.', style: TextStyle(fontSize: 12, color: on.withOpacity(0.58)))),
+      child: Glass(padding: const EdgeInsets.fromLTRB(12, 14, 12, 14), child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Row(children: [
+            Expanded(
+              child: Text(summaryText,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: on)),
+            ),
+            Text(rateText,
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: on.withOpacity(0.58))),
+          ]),
+        ),
+        if (report.totalCompleted == 0 && !report.hasPartial)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              habit.days.isEmpty
+                  ? 'No completed days recorded yet.'
+                  : 'No activity recorded in this ${period.toLowerCase()}.',
+              style: TextStyle(fontSize: 12, color: on.withOpacity(0.58)),
+            ),
+          ),
         SizedBox(
           height: 205,
           child: LayoutBuilder(builder: (context, constraints) {
-            final minBarWidth = period == 'Month' ? 13.0 : 32.0;
+            final minBarWidth = period == 'Month' ? 18.0 : 32.0;
             final contentWidth = math.max(constraints.maxWidth, buckets.length * minBarWidth).toDouble();
             return SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: SizedBox(width: contentWidth, height: 205, child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 360),
-                curve: Curves.easeOutCubic,
-                builder: (context, t, _) => CustomPaint(
-                  painter: _HabitBarsPainter(buckets, maxValue, kHabit, on.withOpacity(0.12), on.withOpacity(0.62), t),
+              child: SizedBox(
+                width: contentWidth,
+                height: 205,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: reduce ? 1 : 0, end: 1),
+                  duration: reduce ? Duration.zero : const Duration(milliseconds: 300),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, t, _) => CustomPaint(
+                    painter: _HabitBarsPainter(
+                      buckets,
+                      maxValue,
+                      kHabit,
+                      kPartial,
+                      on.withOpacity(0.12),
+                      on.withOpacity(0.62),
+                      t,
+                    ),
+                  ),
                 ),
-              )),
+              ),
             );
           }),
         ),
         const SizedBox(height: 8),
-        Text(period == 'Week' || period == 'Month' ? 'Daily completions' : 'Monthly completions', style: TextStyle(fontSize: 11, color: on.withOpacity(0.52))),
+        Text(
+          period == 'Week' || period == 'Month' ? 'Daily completions' : 'Monthly completions',
+          style: TextStyle(fontSize: 11, color: on.withOpacity(0.52)),
+        ),
       ])),
     );
   }
@@ -4492,36 +5612,88 @@ class HabitHistoryChart extends StatelessWidget {
 class _HabitBarsPainter extends CustomPainter {
   final List<_HabitBucket> buckets;
   final int maxValue;
-  final Color barColor, gridColor, labelColor;
+  final Color barColor, partialColor, gridColor, labelColor;
   final double progress;
-  _HabitBarsPainter(this.buckets, this.maxValue, this.barColor, this.gridColor, this.labelColor, this.progress);
+  _HabitBarsPainter(
+    this.buckets,
+    this.maxValue,
+    this.barColor,
+    this.partialColor,
+    this.gridColor,
+    this.labelColor,
+    this.progress,
+  );
   @override
   void paint(Canvas canvas, Size size) {
-    const left = 8.0, right = 8.0, top = 22.0, bottom = 42.0;
+    const left = 24.0, right = 8.0, top = 22.0, bottom = 42.0;
     final chart = Rect.fromLTRB(left, top, size.width - right, size.height - bottom);
     final grid = Paint()..color = gridColor..strokeWidth = 1;
     final bars = Paint()..color = barColor;
-    final maxScale = math.max(1, maxValue).toDouble();
+    final partialPaint = Paint()..color = partialColor;
+    final maxScale = math.max(1, maxValue);
     for (int i = 0; i <= 4; i++) {
       final y = chart.bottom - chart.height * i / 4;
       canvas.drawLine(Offset(chart.left, y), Offset(chart.right, y), grid);
     }
+    void drawAxisTick(String text, double y) {
+      final tp = TextPainter(
+        text: TextSpan(text: text, style: TextStyle(color: labelColor, fontSize: 9.5)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(left - tp.width - 5, y - tp.height / 2));
+    }
+    drawAxisTick('$maxScale', chart.top);
+    if (maxScale >= 2) drawAxisTick('${(maxScale / 2).round()}', chart.top + chart.height / 2);
+    drawAxisTick('0', chart.bottom);
+
     if (buckets.isEmpty) return;
     final slot = chart.width / buckets.length;
     final barWidth = math.min(22.0, slot * 0.56).toDouble();
     for (int i = 0; i < buckets.length; i++) {
       final bucket = buckets[i];
-      final height = chart.height * bucket.value / maxScale * progress;
-      final rect = RRect.fromRectAndRadius(Rect.fromLTWH(chart.left + slot * i + (slot - barWidth) / 2, chart.bottom - height, barWidth, height), const Radius.circular(5));
-      if (bucket.value > 0) canvas.drawRRect(rect, bars);
-      final label = TextPainter(text: TextSpan(text: '${bucket.value}', style: TextStyle(color: barColor, fontSize: 10, fontWeight: FontWeight.w800)), textDirection: TextDirection.ltr)..layout();
-      label.paint(canvas, Offset(chart.left + slot * i + (slot - label.width) / 2, chart.bottom - height - label.height - 4));
-      final xLabel = TextPainter(text: TextSpan(text: bucket.label, style: TextStyle(color: labelColor, fontSize: 9)), textAlign: TextAlign.center, textDirection: TextDirection.ltr, maxLines: 2)..layout(maxWidth: slot);
+      final effectiveRatio = bucket.value > 0
+          ? bucket.value / maxScale
+          : bucket.partialRatio / maxScale;
+      final height = chart.height * effectiveRatio * progress;
+      final x = chart.left + slot * i + (slot - barWidth) / 2;
+      if (bucket.value > 0 || bucket.partialRatio > 0) {
+        final rect = RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, chart.bottom - height, barWidth, height),
+          const Radius.circular(5),
+        );
+        canvas.drawRRect(rect, bucket.value > 0 ? bars : partialPaint);
+      }
+      if (bucket.value > 0) {
+        final label = TextPainter(
+          text: TextSpan(
+            text: '${bucket.value}',
+            style: TextStyle(color: barColor, fontSize: 10, fontWeight: FontWeight.w800),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        label.paint(
+          canvas,
+          Offset(chart.left + slot * i + (slot - label.width) / 2, chart.bottom - height - label.height - 4),
+        );
+      }
+      final xLabel = TextPainter(
+        text: TextSpan(text: bucket.label, style: TextStyle(color: labelColor, fontSize: 9)),
+        textAlign: TextAlign.center,
+        textDirection: TextDirection.ltr,
+        maxLines: 2,
+      )..layout(maxWidth: slot);
       xLabel.paint(canvas, Offset(chart.left + slot * i + (slot - xLabel.width) / 2, chart.bottom + 7));
     }
   }
   @override
-  bool shouldRepaint(covariant _HabitBarsPainter old) => old.buckets != buckets || old.maxValue != maxValue || old.barColor != barColor || old.gridColor != gridColor || old.progress != progress;
+  bool shouldRepaint(covariant _HabitBarsPainter old) =>
+      old.buckets != buckets ||
+      old.maxValue != maxValue ||
+      old.barColor != barColor ||
+      old.partialColor != partialColor ||
+      old.gridColor != gridColor ||
+      old.labelColor != labelColor ||
+      old.progress != progress;
 }
 
 Future<void> showHabitDetails(BuildContext context, Habit h) {
@@ -5909,7 +7081,10 @@ class _FocusOrbState extends State<FocusOrb> with SingleTickerProviderStateMixin
       width: widget.size,
       height: widget.size,
       child: RepaintBoundary(
-        child: CustomPaint(painter: OrbPainter(_t, isDark(context))),
+        child: CustomPaint(
+          size: Size.square(widget.size),
+          painter: OrbPainter(_t, isDark(context)),
+        ),
       ),
     );
   }
@@ -6065,14 +7240,19 @@ class _GradientButtonState extends State<GradientButton> {
   bool _down = false;
   @override
   Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _down = true),
       onTapUp: (_) => setState(() => _down = false),
       onTapCancel: () => setState(() => _down = false),
-      onTap: widget.onTap,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        widget.onTap();
+      },
       child: AnimatedScale(
-        scale: _down ? 0.97 : 1,
-        duration: const Duration(milliseconds: 150),
+        scale: _down && !reduce ? 0.975 : 1,
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 115),
         curve: Curves.easeOutCubic,
         child: Container(
           height: 58,
@@ -6090,7 +7270,7 @@ class _GradientButtonState extends State<GradientButton> {
           ),
           child: Center(
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
+              duration: reduce ? Duration.zero : const Duration(milliseconds: 180),
               child: Row(
                 key: ValueKey(widget.label),
                 mainAxisSize: MainAxisSize.min,
@@ -6249,39 +7429,30 @@ class PomodoroSetupPage extends StatelessWidget {
         builder: (c, _) {
           store.rollPomoDay();
           final on = onSurf(c);
+          final dark = isDark(c);
           final cfg = store.pomoCfg;
-          Widget stat(IconData icon, Color col, String value, String label) => Expanded(
-                child: Column(children: [
-                  Icon(icon, color: col, size: 24),
-                  const SizedBox(height: 6),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(value,
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: on)),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(label,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11.5, color: on.withOpacity(0.6))),
-                ]),
-              );
           Widget durCard(IconData icon, Color tint, String title, String key) {
             final secs = cfg[key]!;
             return Expanded(
               child: Glass(
+                radius: 24,
+                opacity: dark ? 0.14 : 0.78,
                 padding: EdgeInsets.zero,
                 onTap: () async {
                   final v = await askDuration(c, title: title, seconds: secs, min: 1, max: 59940);
                   if (v != null) store.setPomo(key, v);
                 },
                 child: Container(
-                  height: 164,
+                  height: 160,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [tint.withOpacity(isDark(c) ? 0.26 : 0.2), tint.withOpacity(0.04)],
+                      colors: [
+                        tint.withOpacity(dark ? 0.08 : 0.06),
+                        Colors.transparent,
+                      ],
                     ),
                   ),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -6289,8 +7460,9 @@ class PomodoroSetupPage extends StatelessWidget {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: tint.withOpacity(0.22),
+                        color: tint.withOpacity(dark ? 0.2 : 0.16),
                         borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: tint.withOpacity(dark ? 0.25 : 0.2)),
                       ),
                       child: Icon(icon, size: 20, color: tint),
                     ),
@@ -6308,16 +7480,94 @@ class PomodoroSetupPage extends StatelessWidget {
                     ),
                     const Spacer(),
                     Row(children: [
-                      Icon(Icons.edit_rounded, size: 13, color: on.withOpacity(0.5)),
+                      Icon(Icons.edit_rounded, size: 13, color: on.withOpacity(0.55)),
                       const SizedBox(width: 5),
                       Text('Tap to edit',
-                          style: TextStyle(fontSize: 11.5, color: on.withOpacity(0.55))),
+                          style: TextStyle(fontSize: 11.5, color: on.withOpacity(0.6))),
                     ]),
                   ]),
                 ),
               ),
             );
           }
+
+          Widget setupControls(BuildContext ctx) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SectionTitle('Session Setup'),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                    child: Row(children: [
+                      durCard(Icons.timer_rounded, kAccent, 'Focus Time', 'focus'),
+                      const SizedBox(width: 12),
+                      durCard(Icons.coffee_rounded, kHabit, 'Short Break', 'short'),
+                    ]),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                    child: Glass(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      onTap: () async {
+                        final v = await askNumber(c,
+                            title: 'Focus Cycles',
+                            value: cfg['cycles']!,
+                            min: 3,
+                            max: 12,
+                            unit: 'Value');
+                        if (v != null) store.setPomo('cycles', v);
+                      },
+                      child: Row(children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: kPomo.withOpacity(0.2),
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: const Icon(Icons.all_inclusive_rounded, size: 22, color: kPomo),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text('Focus Cycles',
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: on)),
+                        ),
+                        Text('${cfg['cycles']}',
+                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: on)),
+                        const SizedBox(width: 4),
+                        Icon(Icons.chevron_right_rounded, color: on.withOpacity(0.5)),
+                      ]),
+                    ),
+                  ),
+                  if (pomodoro.sessionActive)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(26, 0, 20, 10),
+                      child: Text('Changes apply to your next session.',
+                          style: TextStyle(fontSize: 12, color: on.withOpacity(0.55))),
+                    ),
+                ],
+              );
+
+          Widget orbHero(double orbSize) => Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Center(child: FocusOrb(size: orbSize)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
+                    child: Column(children: [
+                      Text('Find Your Focus',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: on)),
+                      const SizedBox(height: 4),
+                      Text('Make time for what matters.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 14, color: on.withOpacity(0.6))),
+                    ]),
+                  ),
+                ],
+              );
 
           return Column(children: [
             SubHeader(
@@ -6327,98 +7577,26 @@ class PomodoroSetupPage extends StatelessWidget {
             ),
             Expanded(
               child: LayoutBuilder(builder: (ctx, box) {
-                final orb = (box.maxHeight * 0.26).clamp(120.0, 170.0).toDouble();
-                return RevealList(
-                  page: 'pomo',
-                  padding: const EdgeInsets.only(bottom: 32),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Center(child: FocusOrb(size: orb)),
+                final compactHeight = box.maxHeight < 360;
+                final orb = (box.maxHeight * 0.25).clamp(108.0, 162.0).toDouble();
+                if (compactHeight) {
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Column(children: [
+                      orbHero(orb),
+                      setupControls(ctx),
+                    ]),
+                  );
+                }
+                return Column(children: [
+                  orbHero(orb),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.only(top: 4, bottom: 16),
+                      child: setupControls(ctx),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
-                      child: Column(children: [
-                        Text('Find Your Focus',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: on)),
-                        const SizedBox(height: 4),
-                        Text('Make time for what matters.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 14, color: on.withOpacity(0.6))),
-                      ]),
-                    ),
-                    const SectionTitle('Session Setup'),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                      child: Row(children: [
-                        durCard(Icons.timer_rounded, kAccent, 'Focus Time', 'focus'),
-                        const SizedBox(width: 12),
-                        durCard(Icons.coffee_rounded, kHabit, 'Short Break', 'short'),
-                      ]),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                      child: Glass(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                        onTap: () async {
-                          final v = await askNumber(c,
-                              title: 'Focus Cycles',
-                              value: cfg['cycles']!,
-                              min: 3,
-                              max: 12,
-                              unit: 'Value');
-                          if (v != null) store.setPomo('cycles', v);
-                        },
-                        child: Row(children: [
-                          Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: kPomo.withOpacity(0.2),
-                              borderRadius: BorderRadius.circular(13),
-                            ),
-                            child: const Icon(Icons.all_inclusive_rounded, size: 22, color: kPomo),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text('Focus Cycles',
-                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: on)),
-                          ),
-                          Text('${cfg['cycles']}',
-                              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: on)),
-                          const SizedBox(width: 4),
-                          Icon(Icons.chevron_right_rounded, color: on.withOpacity(0.5)),
-                        ]),
-                      ),
-                    ),
-                    if (pomodoro.sessionActive)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(26, 0, 20, 10),
-                        child: Text('Changes apply to your next session.',
-                            style: TextStyle(fontSize: 12, color: on.withOpacity(0.55))),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                      child: Glass(
-                        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Padding(
-                            padding: const EdgeInsets.only(left: 8, bottom: 12),
-                            child: Text("Today's Progress",
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: on)),
-                          ),
-                          Row(children: [
-                            stat(Icons.check_circle_rounded, kHabit, '${store.pomoCycles}', 'Focus cycles'),
-                            stat(Icons.coffee_rounded, kWarn, '${store.pomoBreaks}', 'Breaks'),
-                            stat(Icons.schedule_rounded, kAccent, fmtFocusTime(store.pomoFocusSec),
-                                'Focus time'),
-                          ]),
-                        ]),
-                      ),
-                    ),
-                  ],
-                );
+                  ),
+                ]);
               }),
             ),
             Padding(
@@ -7059,7 +8237,9 @@ class _FabButtonState extends State<FabButton> {
   bool _down = false;
   @override
   Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _down = true),
       onTapUp: (_) => setState(() => _down = false),
       onTapCancel: () => setState(() => _down = false),
@@ -7068,8 +8248,8 @@ class _FabButtonState extends State<FabButton> {
         widget.onTap();
       },
       child: AnimatedScale(
-        scale: _down ? 0.92 : 1,
-        duration: const Duration(milliseconds: 140),
+        scale: _down && !reduce ? 0.93 : 1,
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 115),
         curve: Curves.easeOutCubic,
         child: Container(
           width: 60,
@@ -7147,15 +8327,29 @@ Future<void> showAssignmentSettings(BuildContext context) {
 /// records as streak() and every other habit view).
 int longestStreak(Habit h) {
   if (h.days.isEmpty) return 0;
-  final ds = h.days.map(DateTime.parse).toList()..sort();
-  var best = 1, run = 1;
-  for (var i = 1; i < ds.length; i++) {
-    if (sameDay(nextDay(ds[i - 1]), ds[i])) {
-      run++;
-    } else if (!sameDay(ds[i - 1], ds[i])) {
-      run = 1;
+  final completed = h.days.map(DateTime.tryParse).whereType<DateTime>().map(dateOnly).toSet();
+  if (completed.isEmpty) return 0;
+  final ds = completed.toList()..sort();
+  if (h.isEveryDay) {
+    var best = 1, run = 1;
+    for (var i = 1; i < ds.length; i++) {
+      if (sameDay(nextDay(ds[i - 1]), ds[i])) {
+        run++;
+      } else if (!sameDay(ds[i - 1], ds[i])) {
+        run = 1;
+      }
+      if (run > best) best = run;
     }
-    if (run > best) best = run;
+    return best;
+  }
+  var best = 0, run = 0;
+  for (var d = ds.first; !d.isAfter(ds.last); d = addDays(d, 1)) {
+    if (completed.contains(d)) {
+      run++;
+      if (run > best) best = run;
+    } else if (h.isScheduledOn(d)) {
+      run = 0;
+    }
   }
   return best;
 }
@@ -7175,6 +8369,7 @@ class HabitGradientProgressTrack extends StatelessWidget {
   Widget build(BuildContext context) {
     final value = progress.clamp(0.0, 1.0).toDouble();
     final colors = attendanceGradient(value * 100);
+    final reduce = MediaQuery.disableAnimationsOf(context);
     return LayoutBuilder(
       builder: (context, constraints) => Container(
         height: height,
@@ -7187,8 +8382,8 @@ class HabitGradientProgressTrack extends StatelessWidget {
         child: Align(
           alignment: Alignment.centerLeft,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 420),
-            curve: Curves.easeInOut,
+            duration: reduce ? Duration.zero : const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
             width: constraints.maxWidth * value,
             height: height,
             decoration: BoxDecoration(
@@ -7222,13 +8417,31 @@ class HabitProgressBar extends StatelessWidget {
     final current = done ? target : (habit.progress[key] ?? 0).clamp(0, target);
     final ratio = (current / target).clamp(0.0, 1.0).toDouble();
     final on = onSurf(context);
+    final String statusText;
+    if (habit.isTime) {
+      statusText = done
+          ? 'Completed · ${fmtDur(target)}'
+          : '${fmtDur(current)} / ${fmtDur(target)}';
+    } else if (habit.isCount) {
+      final u = habit.unit.trim().isEmpty ? '' : ' ${habit.unit.trim()}';
+      statusText = done
+          ? 'Target completed ($target$u)'
+          : '$current / $target$u today';
+    } else {
+      statusText = done ? 'Completed today' : 'Not completed today';
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        Text(done ? 'Target completed today' : '$current / $target completed today',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: compact ? 9.5 : 10.5, fontWeight: FontWeight.w700, color: done ? kHabit : on.withOpacity(0.68))),
-        const Spacer(),
+        Expanded(
+          child: Text(statusText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: compact ? 9.5 : 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: done ? kHabit : on.withOpacity(0.68))),
+        ),
+        const SizedBox(width: 6),
         Text('${(ratio * 100).round()}%',
             style: TextStyle(fontSize: compact ? 10 : 11, color: on.withOpacity(0.52))),
       ]),
@@ -7248,9 +8461,13 @@ class HabitDailyProgress extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: store,
         builder: (context, _) {
-          final total = store.habits.length;
-          final key = dayKey(DateTime.now());
-          final completed = store.habits.where((h) => h.days.contains(key)).length;
+          final today = dateOnly(DateTime.now());
+          final key = dayKey(today);
+          final active = store.habits
+              .where((h) => h.isScheduledOn(today) || h.days.contains(key) || (h.progress[key] ?? 0) > 0)
+              .toList();
+          final total = active.length;
+          final completed = active.where((h) => h.days.contains(key)).length;
           final ratio = total == 0 ? 0.0 : completed / total;
           final on = onSurf(context);
           return Padding(
@@ -7261,7 +8478,11 @@ class HabitDailyProgress extends StatelessWidget {
                 Row(children: [
                   Text('Today · $completed', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: on)),
                   const Spacer(),
-                  Text('$total habits', style: TextStyle(fontSize: 12, color: on.withOpacity(0.55))),
+                  Text(
+                      total == 0 && store.habits.isNotEmpty
+                          ? 'Rest day'
+                          : '$total ${total == 1 ? 'habit' : 'habits'}',
+                      style: TextStyle(fontSize: 12, color: on.withOpacity(0.55))),
                 ]),
                 const SizedBox(height: 9),
                 HabitGradientProgressTrack(
@@ -7325,8 +8546,8 @@ class HabitCompactCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final on = onSurf(context);
     final currentStreak = streak(habit);
-    return SizedBox(
-      height: 184,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 176),
       child: Glass(
         radius: 22,
         padding: const EdgeInsets.all(13),
@@ -7341,9 +8562,18 @@ class HabitCompactCard extends StatelessWidget {
             const Spacer(),
             HabitCompletionButton(habit: habit, size: 44),
           ]),
-          const SizedBox(height: 11),
+          const SizedBox(height: 10),
           Text(habit.name, maxLines: 2, overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w800, color: on)),
+          if (!habit.isEveryDay || !habit.isBinary) ...[
+            const SizedBox(height: 3),
+            Text(
+              !habit.isEveryDay ? habit.scheduleSummary : habit.targetSummary,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10, color: on.withOpacity(0.55)),
+            ),
+          ],
           const SizedBox(height: 6),
           HabitProgressBar(habit: habit, compact: true),
           const SizedBox(height: 4),
@@ -7394,13 +8624,18 @@ class HabitViewSelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final on = onSurf(context);
+    final reduce = MediaQuery.disableAnimationsOf(context);
     Widget option({required bool selected, required IconData icon, required String label, required VoidCallback tap}) =>
         Semantics(
           button: true, selected: selected, label: label,
           child: InkWell(
-            borderRadius: BorderRadius.circular(11), onTap: tap,
+            borderRadius: BorderRadius.circular(11),
+            onTap: () {
+              if (!selected) HapticFeedback.selectionClick();
+              tap();
+            },
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
+              duration: reduce ? Duration.zero : const Duration(milliseconds: 160),
               width: 44, height: 44,
               decoration: BoxDecoration(
                 color: selected ? kAccent.withOpacity(0.22) : Colors.transparent,
@@ -7448,11 +8683,15 @@ class HabitTrackerPage extends StatelessWidget {
                   const EmptyCard(Icons.flag_circle_rounded, 'No habits yet.\nTap + to start tracking one.')
                 else
                   AnimatedSize(
-                    duration: const Duration(milliseconds: 280),
-                    curve: Curves.easeInOutCubic,
+                    duration: MediaQuery.disableAnimationsOf(c)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
                     alignment: Alignment.topCenter,
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
+                      duration: MediaQuery.disableAnimationsOf(c)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 200),
                       switchInCurve: Curves.easeOutCubic,
                       switchOutCurve: Curves.easeInCubic,
                       layoutBuilder: (current, previous) =>
