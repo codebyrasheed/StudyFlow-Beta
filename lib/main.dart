@@ -199,6 +199,7 @@ String legacyHabitIconKey(dynamic value) {
 // ───────────────────────── models ─────────────────────────
 class Assignment {
   String id, title, subject, type, faculty, priority, examTime, classroom;
+  String startTime, endTime;
   DateTime date;
   bool done;
   Assignment({
@@ -212,6 +213,8 @@ class Assignment {
     this.priority = 'low',
     this.examTime = '',
     this.classroom = '',
+    this.startTime = '',
+    this.endTime = '',
   });
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -224,6 +227,8 @@ class Assignment {
         'priority': priority,
         'examTime': examTime,
         'classroom': classroom,
+        'startTime': startTime,
+        'endTime': endTime,
       };
   factory Assignment.fromJson(Map<String, dynamic> j) => Assignment(
         id: j['id'],
@@ -238,7 +243,16 @@ class Assignment {
             : 'low',
         examTime: j['examTime'] ?? '',
         classroom: j['classroom'] ?? '',
+        startTime: j['startTime'] ?? '',
+        endTime: j['endTime'] ?? '',
       );
+}
+
+String assignmentHeading(Assignment assignment) {
+  final subject = assignment.subject.trim();
+  if (subject.isNotEmpty) return subject;
+  final legacyTitle = assignment.title.trim();
+  return legacyTitle.isNotEmpty ? legacyTitle : 'Untitled subject';
 }
 
 class Habit {
@@ -1055,6 +1069,7 @@ class Glass extends StatefulWidget {
   final double radius;
   final VoidCallback? onTap;
   final double? opacity;
+  final bool animatePress;
   const Glass({
     super.key,
     required this.child,
@@ -1062,6 +1077,7 @@ class Glass extends StatefulWidget {
     this.radius = 24,
     this.onTap,
     this.opacity,
+    this.animatePress = true,
   });
 
   @override
@@ -1107,16 +1123,22 @@ class _GlassState extends State<Glass> {
     if (widget.onTap == null) return box;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _down = true),
-      onTapUp: (_) => setState(() => _down = false),
-      onTapCancel: () => setState(() => _down = false),
+      onTapDown:
+          widget.animatePress ? (_) => setState(() => _down = true) : null,
+      onTapUp:
+          widget.animatePress ? (_) => setState(() => _down = false) : null,
+      onTapCancel:
+          widget.animatePress ? () => setState(() => _down = false) : null,
       onTap: widget.onTap,
-      child: AnimatedScale(
-        scale: _down && !reduce ? 0.975 : 1,
-        duration: reduce ? Duration.zero : const Duration(milliseconds: 115),
-        curve: Curves.easeOutCubic,
-        child: box,
-      ),
+      child: widget.animatePress
+          ? AnimatedScale(
+              scale: _down && !reduce ? 0.975 : 1,
+              duration:
+                  reduce ? Duration.zero : const Duration(milliseconds: 115),
+              curve: Curves.easeOutCubic,
+              child: box,
+            )
+          : box,
     );
   }
 }
@@ -3216,19 +3238,192 @@ class AssignmentTile extends StatelessWidget {
 
 Future<void> showAssignmentSheet(BuildContext context,
     {Assignment? a, DateTime? date}) {
-  final title = TextEditingController(text: a?.title ?? '');
-  final subject = TextEditingController(text: a?.subject ?? '');
+  final subject = TextEditingController(
+      text:
+          a == null ? '' : (a.subject.trim().isNotEmpty ? a.subject : a.title));
   final faculty = TextEditingController(text: a?.faculty ?? '');
   final classroom = TextEditingController(text: a?.classroom ?? '');
   String type = a?.type ?? 'Assignment';
   String priority = a?.priority ?? 'low';
-  String examTime = a?.examTime ?? '';
+  String startTime = a?.startTime ?? '';
+  String endTime = a?.endTime ?? '';
+  final legacyExamTime = a?.examTime ?? '';
+  bool clearLegacyTime = false;
   DateTime d = a?.date ?? date ?? DateTime.now();
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+      Future<void> editTimeRange() async {
+        await showDialog<void>(
+          context: ctx,
+          builder: (dialogContext) => StatefulBuilder(
+            builder: (dialogContext, setDialog) {
+              Future<void> pickTime(bool isStart) async {
+                final value = isStart ? startTime : endTime;
+                final picked = await showTimePicker(
+                  context: dialogContext,
+                  initialTime: value.isEmpty
+                      ? TimeOfDay(hour: isStart ? 9 : 10, minute: 0)
+                      : _parseExamTime(value),
+                );
+                if (picked == null) return;
+                final stored =
+                    '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+                set(() {
+                  if (isStart) {
+                    startTime = stored;
+                  } else {
+                    endTime = stored;
+                  }
+                  clearLegacyTime = false;
+                });
+                setDialog(() {});
+              }
+
+              Widget timePickerButton(
+                      String label, String value, bool isStart) =>
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => pickTime(isStart),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14)),
+                      ),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(label,
+                                    maxLines: 1,
+                                    style: const TextStyle(fontSize: 11)),
+                                Text(
+                                  value.isEmpty
+                                      ? 'Optional'
+                                      : _formatExamTime(value),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700),
+                                ),
+                              ]),
+                        ),
+                        const Icon(Icons.access_time_rounded, size: 16),
+                      ]),
+                    ),
+                  );
+
+              return AlertDialog(
+                title: const Text('Optional time range'),
+                content: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Row(children: [
+                    timePickerButton('Start', startTime, true),
+                    const SizedBox(width: 8),
+                    timePickerButton('End', endTime, false),
+                  ]),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () {
+                        set(() {
+                          startTime = '';
+                          endTime = '';
+                          clearLegacyTime = true;
+                        });
+                        setDialog(() {});
+                      },
+                      child: const Text('Clear times'),
+                    ),
+                  ),
+                ]),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: const Text('Done'),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      }
+
+      final timeLabel = taskTimeRange(
+        startTime,
+        endTime,
+        legacy: clearLegacyTime ? '' : legacyExamTime,
+      );
+      final roomInput = SizedBox(
+        height: 64,
+        child: TextField(
+          controller: classroom,
+          textCapitalization: TextCapitalization.words,
+          decoration: deco(ctx, 'Room Number').copyWith(
+            isDense: true,
+            hintText: 'Optional',
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 18),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide:
+                  BorderSide(color: onSurf(ctx).withValues(alpha: 0.22)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide:
+                  BorderSide(color: onSurf(ctx).withValues(alpha: 0.22)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: const BorderSide(color: kAccent, width: 1.5),
+            ),
+          ),
+        ),
+      );
+      final timeInput = SizedBox(
+        height: 64,
+        child: OutlinedButton(
+          key: const ValueKey('task_time_range'),
+          onPressed: editTimeRange,
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            side: BorderSide(color: onSurf(ctx).withValues(alpha: 0.22)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          ),
+          child: Row(children: [
+            const Icon(Icons.access_time_rounded, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text('Time range',
+                        maxLines: 1,
+                        style: TextStyle(
+                            fontSize: 11,
+                            color: onSurf(ctx).withValues(alpha: 0.7))),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(timeLabel.isEmpty ? 'Optional' : timeLabel,
+                          maxLines: 1,
+                          softWrap: false,
+                          style: const TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w700)),
+                    ),
+                  ]),
+            ),
+          ]),
+        ),
+      );
       return keyboardAwareSheet(
         ctx,
         Glass(
@@ -3247,11 +3442,6 @@ Future<void> showAssignmentSheet(BuildContext context,
                           fontWeight: FontWeight.w800,
                           color: onSurf(ctx))),
                   const SizedBox(height: 16),
-                  TextField(
-                      controller: title,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: deco(ctx, 'Task Title *')),
-                  const SizedBox(height: 12),
                   TextField(
                       controller: subject,
                       textCapitalization: TextCapitalization.words,
@@ -3279,43 +3469,17 @@ Future<void> showAssignmentSheet(BuildContext context,
                       onSelectionChanged: (s) => set(() => type = s.first),
                     ),
                   ),
-                  if (type == 'Exam') ...[
-                    const SizedBox(height: 12),
+                  const SizedBox(height: 12),
+                  if (MediaQuery.sizeOf(ctx).width < 380) ...[
+                    timeInput,
+                    const SizedBox(height: 10),
+                    roomInput,
+                  ] else
                     Row(children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16)),
-                          ),
-                          icon: const Icon(Icons.access_time_rounded),
-                          label: Text(examTime.isEmpty
-                              ? 'Exam time (optional)'
-                              : _formatExamTime(examTime)),
-                          onPressed: () async {
-                            final initial = _parseExamTime(examTime);
-                            final picked = await showTimePicker(
-                              context: ctx,
-                              initialTime: initial,
-                            );
-                            if (picked != null) {
-                              set(() => examTime =
-                                  '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}');
-                            }
-                          },
-                        ),
-                      ),
+                      Expanded(child: timeInput),
                       const SizedBox(width: 10),
-                      Expanded(
-                        child: TextField(
-                          controller: classroom,
-                          textCapitalization: TextCapitalization.words,
-                          decoration: deco(ctx, 'Classroom (optional)'),
-                        ),
-                      ),
+                      Expanded(child: roomInput),
                     ]),
-                  ],
                   const SizedBox(height: 14),
                   SizedBox(
                     width: double.infinity,
@@ -3378,38 +3542,36 @@ Future<void> showAssignmentSheet(BuildContext context,
                         padding: const EdgeInsets.symmetric(vertical: 15),
                       ),
                       onPressed: () {
-                        if (title.text.trim().isEmpty ||
-                            subject.text.trim().isEmpty) {
+                        if (subject.text.trim().isEmpty) {
                           ScaffoldMessenger.of(ctx).showSnackBar(
                             const SnackBar(
-                                content: Text(
-                                    'Enter both a task title and subject name.')),
+                                content: Text('Enter a subject name.')),
                           );
                           return;
                         }
                         if (a == null) {
                           store.addAssignment(Assignment(
                             id: newId(),
-                            title: title.text.trim(),
+                            title: subject.text.trim(),
                             subject: subject.text.trim(),
                             type: type,
                             date: d,
                             faculty: faculty.text.trim(),
                             priority: priority,
-                            examTime: type == 'Exam' ? examTime : '',
-                            classroom:
-                                type == 'Exam' ? classroom.text.trim() : '',
+                            classroom: classroom.text.trim(),
+                            startTime: startTime,
+                            endTime: endTime,
                           ));
                         } else {
-                          a.title = title.text.trim();
                           a.subject = subject.text.trim();
                           a.faculty = faculty.text.trim();
                           a.priority = priority;
                           a.type = type;
                           a.date = d;
-                          a.examTime = type == 'Exam' ? examTime : '';
-                          a.classroom =
-                              type == 'Exam' ? classroom.text.trim() : '';
+                          a.classroom = classroom.text.trim();
+                          a.startTime = startTime;
+                          a.endTime = endTime;
+                          if (clearLegacyTime) a.examTime = '';
                           store.updateAssignment(a);
                         }
                         Navigator.pop(ctx);
@@ -3431,7 +3593,6 @@ Future<void> showAssignmentSheet(BuildContext context,
     }),
   ).whenComplete(() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      title.dispose();
       subject.dispose();
       faculty.dispose();
       classroom.dispose();
@@ -3448,22 +3609,52 @@ TimeOfDay _parseExamTime(String value) {
   );
 }
 
-String _formatExamTime(String value) => DateFormat('h:mm a').format(DateTime(
-    2000, 1, 1, _parseExamTime(value).hour, _parseExamTime(value).minute));
+String _formatExamTime(String value) {
+  final parts = value.split(':');
+  if (parts.length != 2) return value;
+  final hour = int.tryParse(parts[0]);
+  final minute = int.tryParse(parts[1]);
+  if (hour == null ||
+      minute == null ||
+      hour < 0 ||
+      hour > 23 ||
+      minute < 0 ||
+      minute > 59) {
+    return value;
+  }
+  return DateFormat('hh:mm a').format(DateTime(2000, 1, 1, hour, minute));
+}
+
+String taskTimeRange(String start, String end, {String legacy = ''}) {
+  start = start.trim();
+  end = end.trim();
+  if (start.isNotEmpty && end.isNotEmpty) {
+    return '${_formatExamTime(start)} – ${_formatExamTime(end)}';
+  }
+  if (start.isNotEmpty) return _formatExamTime(start);
+  if (end.isNotEmpty) return _formatExamTime(end);
+  // Keep displaying the single examination time stored by older versions.
+  return legacy.isNotEmpty ? _formatExamTime(legacy) : '';
+}
+
+String assignmentTimeLabel(Assignment assignment) => taskTimeRange(
+      assignment.startTime,
+      assignment.endTime,
+      legacy: assignment.examTime,
+    );
 
 class _AssignmentSection extends StatelessWidget {
   final String title;
   final IconData icon;
   final List<Assignment> items;
-  final String emptyLabel;
   final bool swipe;
   final bool completed;
 
   const _AssignmentSection({
+    super.key,
     required this.title,
     required this.icon,
     required this.items,
-    required this.emptyLabel,
     required this.swipe,
     this.completed = false,
   });
@@ -3492,21 +3683,13 @@ class _AssignmentSection extends StatelessWidget {
                     color: on.withValues(alpha: 0.58))),
           ]),
           const SizedBox(height: 10),
-          if (items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(emptyLabel,
-                  style: TextStyle(
-                      fontSize: 13, color: on.withValues(alpha: 0.62))),
-            )
-          else
-            for (final item in items)
-              _AssignmentTaskCard(
-                key: ValueKey('task_${item.id}'),
-                assignment: item,
-                swipe: swipe,
-                completed: completed,
-              ),
+          for (final item in items)
+            _AssignmentTaskCard(
+              key: ValueKey('task_${item.id}'),
+              assignment: item,
+              swipe: swipe,
+              completed: completed,
+            ),
         ]),
       ),
     );
@@ -3574,21 +3757,22 @@ class _AssignmentTaskCard extends StatelessWidget {
   Widget _buildCard(BuildContext context) {
     final on = onSurf(context);
     final muted = on.withValues(alpha: completed ? 0.58 : 0.9);
-    final metadata = <String>[
-      DateFormat('EEE, d MMM yyyy').format(assignment.date),
-    ];
-    if (assignment.type == 'Exam' && assignment.examTime.isNotEmpty) {
-      metadata.add(_formatExamTime(assignment.examTime));
+    final locationAndTime = <String>[];
+    if (assignment.classroom.trim().isNotEmpty) {
+      locationAndTime.add('Room ${assignment.classroom.trim()}');
     }
-    if (assignment.type == 'Exam' && assignment.classroom.isNotEmpty) {
-      metadata.add('Room ${assignment.classroom}');
-    }
+    final time = assignmentTimeLabel(assignment);
+    if (time.isNotEmpty) locationAndTime.add(time);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Glass(
+        key: ValueKey('assignment_card_${assignment.id}'),
         radius: 18,
         padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
+        // Press-scale animation was being started as vertical drags began,
+        // causing visible flicker while scrolling the task list.
+        animatePress: false,
         onTap: () => showAssignmentDetails(context, assignment),
         child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
           Container(
@@ -3603,45 +3787,51 @@ class _AssignmentTaskCard extends StatelessWidget {
           Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(assignment.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: muted,
-                    decoration: completed ? TextDecoration.lineThrough : null,
-                  )),
-              if (assignment.subject.isNotEmpty)
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                    text: assignmentHeading(assignment),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: muted,
+                      decoration: completed ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                  if (assignment.faculty.trim().isNotEmpty)
+                    TextSpan(
+                      text: '  ·  ${assignment.faculty.trim()}',
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w400,
+                          color: on.withValues(alpha: 0.58)),
+                    ),
+                ]),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (locationAndTime.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(assignment.subject,
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(locationAndTime.join(' • '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontSize: 12, color: on.withValues(alpha: 0.68))),
-                ),
-              if (assignment.faculty.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(assignment.faculty,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 11.5, color: on.withValues(alpha: 0.58))),
+                          fontSize: 11.5, color: on.withValues(alpha: 0.68))),
                 ),
               const SizedBox(height: 5),
-              Wrap(
-                spacing: 8,
-                runSpacing: 3,
-                children: [
-                  Pill(assignment.type, typeColor(assignment.type)),
-                  for (final value in metadata)
-                    Text(value,
-                        style: TextStyle(
-                            fontSize: 11.5, color: on.withValues(alpha: 0.62))),
-                ],
-              ),
+              Row(children: [
+                Pill(assignment.type, typeColor(assignment.type)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                      DateFormat('EEE, d MMM yyyy').format(assignment.date),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 11.5, color: on.withValues(alpha: 0.62))),
+                ),
+              ]),
             ]),
           ),
           IconButton(
@@ -3727,38 +3917,43 @@ class _AssignmentsPageState extends State<AssignmentsPage> {
                     }).toList(),
                   ),
                 ),
-                if (filter == 'All' || filter == 'Assignment')
+                if ((filter == 'All' || filter == 'Assignment') &&
+                    upcomingAssignments.isNotEmpty)
                   _AssignmentSection(
+                    key: const ValueKey('upcoming_assignments'),
                     title: 'Upcoming Assignments',
                     icon: Icons.edit_note_rounded,
                     items: upcomingAssignments,
-                    emptyLabel: 'No upcoming assignments.',
                     swipe: store.swipeActions,
                   ),
-                if (filter == 'All' || filter == 'Exam')
+                if ((filter == 'All' || filter == 'Exam') &&
+                    upcomingExams.isNotEmpty)
                   _AssignmentSection(
+                    key: const ValueKey('upcoming_exams'),
                     title: 'Upcoming Exams',
                     icon: Icons.school_rounded,
                     items: upcomingExams,
-                    emptyLabel: 'No upcoming exams.',
                     swipe: store.swipeActions,
                   ),
-                _AssignmentSection(
-                  title: filter == 'All'
-                      ? 'Completed'
-                      : filter == 'Exam'
-                          ? 'Completed Exams'
-                          : 'Completed Assignments',
-                  icon: Icons.check_circle_outline_rounded,
-                  items: completed,
-                  emptyLabel: filter == 'Exam'
-                      ? 'No completed exams.'
-                      : filter == 'Assignment'
-                          ? 'No completed assignments.'
-                          : 'No completed tasks.',
-                  swipe: store.swipeActions,
-                  completed: true,
-                ),
+                if (completed.isNotEmpty)
+                  _AssignmentSection(
+                    key: const ValueKey('completed_tasks'),
+                    title: filter == 'All'
+                        ? 'Completed'
+                        : filter == 'Exam'
+                            ? 'Completed Exams'
+                            : 'Completed Assignments',
+                    icon: Icons.check_circle_outline_rounded,
+                    items: completed,
+                    swipe: store.swipeActions,
+                    completed: true,
+                  ),
+                if (all.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 20),
+                    child: EmptyCard(Icons.event_note_rounded,
+                        'Nothing here yet. Tap + to add an exam or assignment.'),
+                  ),
               ],
             ),
           ),
@@ -3809,16 +4004,16 @@ class _CalendarPageState extends State<CalendarPage> {
     final on = onSurf(context);
     final kind = calendarDayKind(day, store.assignments);
     final background = switch (kind) {
-      CalendarDayKind.assignment => const Color(0xFFDBEAFE),
-      CalendarDayKind.exam => const Color(0xFFFEE2E2),
-      CalendarDayKind.overload => const Color(0xFFFFEDD5),
+      CalendarDayKind.assignment => const Color(0xFF2196F3),
+      CalendarDayKind.exam => const Color(0xFFF44336),
+      CalendarDayKind.overload => const Color(0xFFFF9800),
       CalendarDayKind.none =>
         on.withValues(alpha: isDark(context) ? 0.07 : 0.06),
     };
     final foreground = switch (kind) {
-      CalendarDayKind.assignment => const Color(0xFF1E3A8A),
-      CalendarDayKind.exam => const Color(0xFF991B1B),
-      CalendarDayKind.overload => const Color(0xFF9A3412),
+      CalendarDayKind.assignment => Colors.white,
+      CalendarDayKind.exam => Colors.white,
+      CalendarDayKind.overload => const Color(0xFF212121),
       CalendarDayKind.none => on,
     };
     final borderColor = selected
@@ -3826,7 +4021,6 @@ class _CalendarPageState extends State<CalendarPage> {
         : today
             ? kAccent.withValues(alpha: 0.8)
             : on.withValues(alpha: 0.14);
-    final todayDot = today;
     return Container(
       key: ValueKey('calendar_day_${dayKey(day)}'),
       width: 36,
@@ -3844,27 +4038,12 @@ class _CalendarPageState extends State<CalendarPage> {
                   : 0.7,
         ),
       ),
-      child: Stack(alignment: Alignment.center, children: [
-        Text('${day.day}',
-            style: TextStyle(
-                color: foreground,
-                fontSize: 13,
-                fontWeight:
-                    selected || today ? FontWeight.w800 : FontWeight.w600)),
-        if (todayDot)
-          Positioned(
-            key: ValueKey('calendar_today_dot_${dayKey(day)}'),
-            bottom: 2,
-            child: Container(
-              width: 3,
-              height: 3,
-              decoration: const BoxDecoration(
-                color: kAccent,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-      ]),
+      child: Text('${day.day}',
+          style: TextStyle(
+              color: foreground,
+              fontSize: 13,
+              fontWeight:
+                  selected || today ? FontWeight.w800 : FontWeight.w600)),
     );
   }
 
@@ -3910,6 +4089,7 @@ class _CalendarPageState extends State<CalendarPage> {
                   lastDay: DateTime.utc(2100, 12, 31),
                   focusedDay: focused,
                   rowHeight: 48,
+                  sixWeekMonthsEnforced: true,
                   pageAnimationDuration: const Duration(milliseconds: 300),
                   pageAnimationCurve: Curves.easeInOutCubic,
                   startingDayOfWeek: StartingDayOfWeek.monday,
@@ -3961,12 +4141,10 @@ class _CalendarPageState extends State<CalendarPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 14, 20, 0),
               child: Wrap(spacing: 18, children: [
-                legend('Assignment', const Color(0xFFDBEAFE),
-                    const Color(0xFF1E3A8A)),
-                legend(
-                    'Exam', const Color(0xFFFEE2E2), const Color(0xFF991B1B)),
-                legend('Overload', const Color(0xFFFFEDD5),
-                    const Color(0xFF9A3412)),
+                legend('Assignment', const Color(0xFF2196F3), Colors.white),
+                legend('Exam', const Color(0xFFF44336), Colors.white),
+                legend('Overload', const Color(0xFFFF9800),
+                    const Color(0xFF212121)),
               ]),
             ),
             const SizedBox(height: 6),
@@ -4017,55 +4195,60 @@ class _CalendarEventCard extends StatelessWidget {
           Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(assignment.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: on.withValues(alpha: completed ? 0.58 : 0.92),
-                    decoration: completed ? TextDecoration.lineThrough : null,
-                  )),
-              if (assignment.subject.isNotEmpty)
+              Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                    text: assignmentHeading(assignment),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: on.withValues(alpha: completed ? 0.58 : 0.92),
+                      decoration: completed ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                  if (assignment.faculty.trim().isNotEmpty)
+                    TextSpan(
+                      text: '  ·  ${assignment.faculty.trim()}',
+                      style: TextStyle(
+                          fontSize: 11, color: on.withValues(alpha: 0.58)),
+                    ),
+                ]),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 5),
+              if (assignment.classroom.trim().isNotEmpty ||
+                  assignmentTimeLabel(assignment).isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(assignment.subject,
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                      [
+                        if (assignment.classroom.trim().isNotEmpty)
+                          'Room ${assignment.classroom.trim()}',
+                        if (assignmentTimeLabel(assignment).isNotEmpty)
+                          assignmentTimeLabel(assignment),
+                      ].join(' • '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontSize: 12, color: on.withValues(alpha: 0.68))),
-                ),
-              if (assignment.faculty.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 2),
-                  child: Text(assignment.faculty,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 11.5, color: on.withValues(alpha: 0.58))),
+                          fontSize: 11.5, color: on.withValues(alpha: 0.68))),
                 ),
               const SizedBox(height: 5),
               Wrap(
-                spacing: 8,
-                runSpacing: 3,
-                children: [
-                  Pill(assignment.type, typeColor(assignment.type)),
-                  if (completed) Pill('Completed', kHabit),
-                  Text(dateLabel,
-                      style: TextStyle(
-                          fontSize: 11.5, color: on.withValues(alpha: 0.62))),
-                  if (assignment.type == 'Exam' &&
-                      assignment.examTime.isNotEmpty)
-                    Text(_formatExamTime(assignment.examTime),
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Pill(assignment.type, typeColor(assignment.type)),
+                    if (completed) ...[
+                      Pill('Completed', kHabit),
+                    ],
+                    Text(dateLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             fontSize: 11.5, color: on.withValues(alpha: 0.62))),
-                  if (assignment.type == 'Exam' &&
-                      assignment.classroom.isNotEmpty)
-                    Text('Room ${assignment.classroom}',
-                        style: TextStyle(
-                            fontSize: 11.5, color: on.withValues(alpha: 0.62))),
-                ],
-              ),
+                  ]),
             ]),
           ),
         ]),
@@ -7614,16 +7797,9 @@ Future<void> showAssignmentDetails(BuildContext context, Assignment a) {
                       a.done ? kHabit : kAccent),
                 ]),
                 const SizedBox(height: 14),
-                Text(a.title,
+                Text(assignmentHeading(a),
                     style: TextStyle(
                         fontSize: 22, fontWeight: FontWeight.w800, color: on)),
-                if (a.subject.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(a.subject,
-                        style: TextStyle(
-                            fontSize: 14, color: on.withOpacity(0.65))),
-                  ),
                 if (a.faculty.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
@@ -7639,16 +7815,16 @@ Future<void> showAssignmentDetails(BuildContext context, Assignment a) {
                       style:
                           TextStyle(fontSize: 14, color: on.withOpacity(0.8))),
                 ]),
-                if (a.type == 'Exam' &&
-                    (a.examTime.isNotEmpty || a.classroom.isNotEmpty)) ...[
+                if (assignmentTimeLabel(a).isNotEmpty ||
+                    a.classroom.trim().isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Wrap(spacing: 12, runSpacing: 6, children: [
-                    if (a.examTime.isNotEmpty)
-                      Text(_formatExamTime(a.examTime),
+                    if (a.classroom.trim().isNotEmpty)
+                      Text('Room ${a.classroom.trim()}',
                           style: TextStyle(
                               fontSize: 13, color: on.withOpacity(0.7))),
-                    if (a.classroom.isNotEmpty)
-                      Text('Room ${a.classroom}',
+                    if (assignmentTimeLabel(a).isNotEmpty)
+                      Text(assignmentTimeLabel(a),
                           style: TextStyle(
                               fontSize: 13, color: on.withOpacity(0.7))),
                   ]),
@@ -7673,7 +7849,7 @@ Future<void> showAssignmentDetails(BuildContext context, Assignment a) {
                         side: BorderSide(color: kBad.withOpacity(0.5)),
                       ),
                       onPressed: () async {
-                        if (await confirmDelete(ctx, a.title)) {
+                        if (await confirmDelete(ctx, assignmentHeading(a))) {
                           store.deleteAssignment(a.id);
                           if (ctx.mounted) Navigator.pop(ctx);
                         }

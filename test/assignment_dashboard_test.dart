@@ -15,6 +15,8 @@ app.Assignment task({
   String faculty = '',
   String examTime = '',
   String classroom = '',
+  String startTime = '',
+  String endTime = '',
 }) =>
     app.Assignment(
       id: id,
@@ -27,6 +29,8 @@ app.Assignment task({
       faculty: faculty,
       examTime: examTime,
       classroom: classroom,
+      startTime: startTime,
+      endTime: endTime,
     );
 
 void main() {
@@ -46,6 +50,8 @@ void main() {
     expect(restored.faculty, isEmpty);
     expect(restored.examTime, isEmpty);
     expect(restored.classroom, isEmpty);
+    expect(restored.startTime, isEmpty);
+    expect(restored.endTime, isEmpty);
   });
 
   test('new task metadata and priority persist through Store reload', () async {
@@ -60,6 +66,8 @@ void main() {
       faculty: 'Mr. Kumar',
       examTime: '09:30',
       classroom: '2211',
+      startTime: '09:30',
+      endTime: '10:15',
     ));
 
     final restarted = app.Store();
@@ -69,9 +77,25 @@ void main() {
     expect(restored.faculty, 'Mr. Kumar');
     expect(restored.examTime, '09:30');
     expect(restored.classroom, '2211');
+    expect(restored.startTime, '09:30');
+    expect(restored.endTime, '10:15');
   });
 
-  testWidgets('task form requires title and subject and shows exam fields only',
+  test('time display supports complete and partial ranges', () {
+    expect(app.taskTimeRange('09:00', '10:15'), '09:00 AM – 10:15 AM');
+    expect(app.taskTimeRange('09:00', ''), '09:00 AM');
+    expect(app.taskTimeRange('', '10:15'), '10:15 AM');
+    expect(app.taskTimeRange('', '', legacy: '11:30'), '11:30 AM');
+  });
+
+  test(
+      'legacy task heading falls back to its saved title when subject is empty',
+      () {
+    final legacy = task(subject: '   ', title: 'Legacy exam title');
+    expect(app.assignmentHeading(legacy), 'Legacy exam title');
+  });
+
+  testWidgets('task form has subject, room and time fields for both types',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     await app.store.load();
@@ -88,18 +112,25 @@ void main() {
     ));
     await tester.tap(find.text('Open task form'));
     await tester.pumpAndSettle();
-    expect(find.text('Task Title *'), findsOneWidget);
+    expect(find.text('Task Title *'), findsNothing);
     expect(find.text('Subject Name *'), findsOneWidget);
     expect(find.text('Subject Faculty (optional)'), findsOneWidget);
-    expect(find.text('Classroom (optional)'), findsNothing);
+    expect(find.text('Room Number'), findsOneWidget);
+    expect(find.byKey(const ValueKey('task_time_range')), findsOneWidget);
 
+    await tester.enterText(find.byType(TextField).at(0), 'Machine Learning');
+    await tester.enterText(find.byType(TextField).at(1), 'Mr. Kumar');
+    await tester.enterText(find.byType(TextField).at(2), '2211');
     await tester.tap(find.text('Exam'));
     await tester.pumpAndSettle();
-    expect(find.text('Classroom (optional)'), findsOneWidget);
-    expect(find.text('Exam time (optional)'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).at(0), 'Unit 3 Assignment');
-    await tester.enterText(find.byType(TextField).at(1), 'Machine Learning');
-    await tester.enterText(find.byType(TextField).at(2), 'Mr. Kumar');
+    expect(find.text('Room Number'), findsOneWidget);
+    expect(find.byKey(const ValueKey('task_time_range')), findsOneWidget);
+    expect(find.text('2211'), findsOneWidget);
+    await tester.tap(find.text('Assignment'));
+    await tester.pumpAndSettle();
+    expect(find.text('2211'), findsOneWidget);
+    await tester.tap(find.text('Exam'));
+    await tester.pumpAndSettle();
     tester.testTextInput.hide();
     await tester.pumpAndSettle();
     await tester.tap(find.text('High'));
@@ -111,13 +142,52 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(app.store.assignments, hasLength(1));
-    expect(app.store.assignments.single.title, 'Unit 3 Assignment');
+    expect(app.store.assignments.single.title, 'Machine Learning');
     expect(app.store.assignments.single.subject, 'Machine Learning');
     expect(app.store.assignments.single.faculty, 'Mr. Kumar');
     expect(app.store.assignments.single.type, 'Exam');
     expect(app.store.assignments.single.priority, 'high');
     expect(app.store.assignments.single.examTime, isEmpty);
-    expect(app.store.assignments.single.classroom, isEmpty);
+    expect(app.store.assignments.single.classroom, '2211');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('editing and changing type preserves saved time and room',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await app.store.load();
+    final existing = task(
+      id: 'edit_times',
+      type: 'Assignment',
+      classroom: '2201',
+      startTime: '09:00',
+      endTime: '10:00',
+    );
+    app.store.assignments
+      ..clear()
+      ..add(existing);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => app.showAssignmentSheet(context, a: existing),
+            child: const Text('Edit existing'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Edit existing'));
+    await tester.pumpAndSettle();
+    expect(find.text('09:00 AM – 10:00 AM'), findsOneWidget);
+    await tester.tap(find.text('Exam'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(existing.type, 'Exam');
+    expect(existing.classroom, '2201');
+    expect(existing.startTime, '09:00');
+    expect(existing.endTime, '10:00');
     expect(tester.takeException(), isNull);
   });
 
@@ -173,7 +243,13 @@ void main() {
       ..clear()
       ..add(task(id: 'assignment'))
       ..add(task(id: 'exam', title: 'Final Exam', type: 'Exam'))
-      ..add(task(id: 'completed', title: 'Finished', done: true));
+      ..add(task(id: 'completed', title: 'Finished', done: true))
+      ..add(task(
+          id: 'completed_exam',
+          title: 'Finished Exam',
+          subject: 'Completed Exam Subject',
+          type: 'Exam',
+          done: true));
     app.assignmentsFilter.value = 'Assignment';
 
     await tester.pumpWidget(MaterialApp(
@@ -182,15 +258,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Upcoming Assignments'), findsOneWidget);
     expect(find.text('Completed Assignments'), findsOneWidget);
-    expect(find.text('Unit 3 Assignment'), findsOneWidget);
+    expect(find.text('Machine Learning'), findsNWidgets(2));
+    expect(find.text('Unit 3 Assignment'), findsNothing);
     expect(find.text('Final Exam'), findsNothing);
+    final taskCard = tester.widget<app.Glass>(
+        find.byKey(const ValueKey('assignment_card_assignment')));
+    expect(taskCard.animatePress, isFalse);
+    expect(taskCard.onTap, isNotNull);
+    await tester.tap(find.text('Exams'));
+    await tester.pumpAndSettle();
+    expect(find.text('Completed Exams'), findsOneWidget);
+    expect(find.text('Completed Exam Subject'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Assignments'));
+    await tester.pumpAndSettle();
+    expect(find.text('Completed Exams'), findsNothing);
+    expect(find.text('Completed Exam Subject'), findsNothing);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.text('All'));
     await tester.pumpAndSettle();
     expect(find.text('Upcoming Exams'), findsOneWidget);
     expect(find.text('Completed'), findsOneWidget);
-    expect(find.text('Final Exam'), findsOneWidget);
+    expect(find.text('Final Exam'), findsNothing);
 
     await tester.tap(find.byTooltip('Mark complete').first);
     await tester.pumpAndSettle();
@@ -218,6 +307,22 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('empty completed groups are hidden', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await app.store.load();
+    app.store.assignments
+      ..clear()
+      ..add(task(id: 'active_assignment'));
+    app.assignmentsFilter.value = 'Assignment';
+    await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: app.AssignmentsPage())));
+    await tester.pumpAndSettle();
+    expect(find.text('Upcoming Assignments'), findsOneWidget);
+    expect(find.text('Completed Assignments'), findsNothing);
+    expect(find.text('Completed'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('assignment swipe still deletes its saved record',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -230,7 +335,7 @@ void main() {
     await tester.pumpWidget(
         const MaterialApp(home: Scaffold(body: app.AssignmentsPage())));
     await tester.pumpAndSettle();
-    await tester.drag(find.text('Unit 3 Assignment'), const Offset(-500, 0));
+    await tester.drag(find.text('Machine Learning'), const Offset(-500, 0));
     await tester.pumpAndSettle();
     expect(app.store.assignments, isEmpty);
     await tester.pump(const Duration(seconds: 1));

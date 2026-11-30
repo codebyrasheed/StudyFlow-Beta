@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:table_calendar/table_calendar.dart';
 import 'package:study_flow/main.dart' as app;
 
 app.Assignment calendarTask({
@@ -14,6 +15,8 @@ app.Assignment calendarTask({
   String faculty = '',
   String examTime = '',
   String classroom = '',
+  String startTime = '',
+  String endTime = '',
 }) =>
     app.Assignment(
       id: id,
@@ -26,6 +29,8 @@ app.Assignment calendarTask({
       faculty: faculty,
       examTime: examTime,
       classroom: classroom,
+      startTime: startTime,
+      endTime: endTime,
     );
 
 void main() {
@@ -107,6 +112,7 @@ void main() {
     final assignment = calendarTask(
       id: 'calendar_assignment',
       title: 'Networks homework',
+      subject: 'Networks',
       type: 'Assignment',
       date: today,
       priority: 'high',
@@ -115,15 +121,18 @@ void main() {
     final exam = calendarTask(
       id: 'calendar_exam',
       title: 'Networks exam',
+      subject: 'Networks Exam',
       type: 'Exam',
       date: today,
       priority: 'medium',
-      examTime: '09:30',
+      startTime: '09:30',
+      endTime: '10:30',
       classroom: '2211',
     );
     final completed = calendarTask(
       id: 'calendar_completed',
       title: 'Completed report',
+      subject: 'Completed Report',
       type: 'Assignment',
       date: today,
       done: true,
@@ -150,12 +159,26 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Networks homework'), findsOneWidget);
-    expect(find.text('Networks exam'), findsOneWidget);
-    expect(find.text('Completed report'), findsOneWidget);
-    expect(find.text('Dr. Rao'), findsOneWidget);
-    expect(find.text('9:30 AM'), findsOneWidget);
-    expect(find.text('Room 2211'), findsOneWidget);
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is RichText &&
+            widget.text.toPlainText().contains('Networks  ·  Dr. Rao')),
+        findsOneWidget);
+    expect(find.text('Networks Exam'), findsOneWidget);
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is RichText &&
+            widget.text.toPlainText().contains('Completed Report')),
+        findsOneWidget);
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Text &&
+            (widget.data ?? '').contains('09:30 AM – 10:30 AM')),
+        findsOneWidget);
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is Text && (widget.data ?? '').contains('Room 2211')),
+        findsOneWidget);
     expect(find.text('Delete'), findsNothing);
     expect(find.text('Edit'), findsNothing);
     expect(find.byType(Checkbox), findsNothing);
@@ -165,10 +188,11 @@ void main() {
       find.byKey(ValueKey('calendar_day_${app.dayKey(today)}')),
     );
     final selectedDecoration = selectedCell.decoration! as BoxDecoration;
-    expect(selectedDecoration.color, const Color(0xFFFFEDD5));
+    expect(selectedDecoration.color, const Color(0xFFFF9800));
     expect(selectedDecoration.border!.top.color, app.kAccent);
     expect(find.byKey(ValueKey('calendar_today_dot_${app.dayKey(today)}')),
-        findsOneWidget);
+        findsNothing);
+    expect(find.byType(TableCalendar<Object>), findsOneWidget);
 
     Color cellColor(DateTime date) {
       final cell = tester.widget<Container>(
@@ -179,41 +203,71 @@ void main() {
     exam.done = true;
     app.store.updateAssignment(exam);
     await tester.pumpAndSettle();
-    expect(cellColor(today), const Color(0xFFDBEAFE));
-    expect(find.text('Networks exam'), findsOneWidget);
+    expect(cellColor(today), const Color(0xFF2196F3));
+    expect(find.text('Networks Exam'), findsOneWidget);
     expect(find.text('Completed'), findsWidgets);
 
     assignment.date = tomorrow;
     app.store.updateAssignment(assignment);
     await tester.pumpAndSettle();
-    expect(cellColor(today), isNot(const Color(0xFFDBEAFE)));
-    expect(cellColor(today), isNot(const Color(0xFFFEE2E2)));
-    expect(cellColor(today), isNot(const Color(0xFFFFEDD5)));
-    expect(find.text('Networks homework'), findsNothing);
+    expect(cellColor(today), isNot(const Color(0xFF2196F3)));
+    expect(cellColor(today), isNot(const Color(0xFFF44336)));
+    expect(cellColor(today), isNot(const Color(0xFFFF9800)));
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is RichText &&
+            widget.text.toPlainText().contains('Networks  ·  Dr. Rao')),
+        findsNothing);
 
     if (tomorrow.month != today.month) {
       await tester.tap(find.byIcon(Icons.chevron_right_rounded).first);
       await tester.pumpAndSettle();
     }
-    expect(cellColor(tomorrow), const Color(0xFFFFEDD5));
-    expect(cellColor(dayAfterTomorrow), const Color(0xFFFEE2E2));
-    expect(cellColor(emptyDate), isNot(const Color(0xFFDBEAFE)));
-    expect(cellColor(emptyDate), isNot(const Color(0xFFFEE2E2)));
-    expect(cellColor(emptyDate), isNot(const Color(0xFFFFEDD5)));
+    expect(cellColor(tomorrow), const Color(0xFFFF9800));
+    expect(cellColor(dayAfterTomorrow), const Color(0xFFF44336));
+    expect(cellColor(emptyDate), isNot(const Color(0xFF2196F3)));
+    expect(cellColor(emptyDate), isNot(const Color(0xFFF44336)));
+    expect(cellColor(emptyDate), isNot(const Color(0xFFFF9800)));
 
     app.store.deleteAssignment(assignment.id);
     await tester.pumpAndSettle();
-    expect(cellColor(tomorrow), const Color(0xFFDBEAFE));
+    expect(cellColor(tomorrow), const Color(0xFF2196F3));
 
-    await tester.tap(find.text('Completed report'));
+    await tester.tap(find.text('Completed Report'));
     await tester.pumpAndSettle();
     expect(find.text('Delete'), findsNothing);
 
     await tester.tap(find.text('${emptyDate.day}'));
     await tester.pumpAndSettle();
     expect(find.text('Nothing scheduled for this day.'), findsOneWidget);
-    expect(find.text('Networks homework'), findsNothing);
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is RichText &&
+            widget.text.toPlainText().contains('Networks')),
+        findsNothing);
     await tester.pump(const Duration(seconds: 1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Calendar keeps the same height across different month lengths',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    await app.store.load();
+    await tester.pumpWidget(MaterialApp(
+      home: const Scaffold(body: app.CalendarPage()),
+    ));
+    await tester.pumpAndSettle();
+    final calendar = find.byType(TableCalendar<Object>);
+    expect(tester.widget<TableCalendar<Object>>(calendar).sixWeekMonthsEnforced,
+        isTrue);
+    final novemberHeight = tester.getSize(calendar).height;
+    await tester.tap(find.byIcon(Icons.chevron_right_rounded).first);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(calendar).height, novemberHeight);
     expect(tester.takeException(), isNull);
   });
 }
