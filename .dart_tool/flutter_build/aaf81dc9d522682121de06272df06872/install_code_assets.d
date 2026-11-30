@@ -1,0 +1,1 @@
+ /Users/abdulrasheed/Downloads/studyflow-9.7.0/.dart_tool/flutter_build/aaf81dc9d522682121de06272df06872/native_assets.json build/flutter_assets/native_assets/jniLibs/lib/armeabi-v7a/libpdfium.so:  /Users/abdulrasheed/Downloads/studyflow-9.7.0/.dart_tool/hooks_runner/shared/pdfium_dart/build/chromium_7811/android-arm/libpdfium.so

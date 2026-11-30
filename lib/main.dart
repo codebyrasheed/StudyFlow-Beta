@@ -347,6 +347,7 @@ class Store extends ChangeNotifier {
   Map<String, int> nTime = {'habit': 1200, 'assignment': 540, 'exam': 480, 'attendance': 510};
   bool permAsked = false;
   List<QuickLink> links = [];
+  bool quickLinksHorizontal = true;
   bool swipeActions = true;
   bool compactHabitView = false;
   List<LibDoc> pdfs = [];
@@ -427,6 +428,7 @@ class Store extends ChangeNotifier {
       pomoSound = _p!.getBool('pomoSound') ?? true;
       pomoNotify = _p!.getBool('pomoNotify') ?? true;
       swipeActions = _p!.getBool('swipeActions') ?? true;
+      quickLinksHorizontal = _p!.getBool('quickLinksHorizontal') ?? true;
       compactHabitView = _p!.getBool('compactHabitView') ?? false;
       final pi = _p!.getString('pdfIndex');
       if (pi != null) {
@@ -657,6 +659,13 @@ class Store extends ChangeNotifier {
     _save();
   }
 
+  void setQuickLinksHorizontal(bool value) {
+    if (quickLinksHorizontal == value) return;
+    quickLinksHorizontal = value;
+    _p?.setBool('quickLinksHorizontal', value);
+    notifyListeners();
+  }
+
   void updateLink(QuickLink l) => _save();
 
   void deleteLink(String id) {
@@ -758,9 +767,20 @@ class Store extends ChangeNotifier {
     _save();
   }
 
-  void deleteHabit(String id) {
-    habits.removeWhere((h) => h.id == id);
-    _save();
+  Future<bool> deleteHabit(String id) async {
+    final next = habits.where((h) => h.id != id).toList();
+    if (next.length == habits.length) return true;
+    try {
+      final saved = _p == null ||
+          await _p!.setString('habits', jsonEncode(next.map((h) => h.toJson()).toList()));
+      if (!saved) return false;
+    } catch (_) {
+      return false;
+    }
+    habits = next;
+    notifyListeners();
+    notifier.requestSync();
+    return true;
   }
 
   final Map<String, int> _lastHabitToggleAt = {};
@@ -1116,6 +1136,17 @@ Future<bool> confirmDelete(BuildContext c, String what) async {
   return r ?? false;
 }
 
+Future<bool> confirmAndDeleteHabit(BuildContext context, Habit habit) async {
+  if (!await confirmDelete(context, habit.name) || !context.mounted) return false;
+  final deleted = await store.deleteHabit(habit.id);
+  if (!deleted && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Could not delete this habit. Please try again.')),
+    );
+  }
+  return deleted;
+}
+
 InputDecoration deco(BuildContext c, String label) => InputDecoration(
       labelText: label,
       filled: true,
@@ -1409,10 +1440,12 @@ class HabitTile extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 118),
-        child: Glass(
-          padding: const EdgeInsets.all(14),
-          onTap: () => openHabitDetailPage(context, h),
-          child: Row(children: [
+        child: GestureDetector(
+          onLongPress: () => confirmAndDeleteHabit(context, h),
+          child: Glass(
+            padding: const EdgeInsets.all(14),
+            onTap: () => openHabitDetailPage(context, h),
+            child: Row(children: [
             Container(
               width: 50, height: 50, alignment: Alignment.center,
               decoration: BoxDecoration(
@@ -1447,7 +1480,8 @@ class HabitTile extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             HabitCompletionButton(habit: h, size: 40),
-          ]),
+            ]),
+          ),
         ),
       ),
     );
@@ -1926,6 +1960,14 @@ class _HabitFormSheetState extends State<_HabitFormSheet> {
     Navigator.pop(context);
   }
 
+  Future<void> _delete() async {
+    final habit = widget.habit;
+    if (habit == null) return;
+    if (await confirmAndDeleteHabit(context, habit) && mounted) {
+      Navigator.pop(context);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final on = onSurf(context);
@@ -2275,6 +2317,22 @@ class _HabitFormSheetState extends State<_HabitFormSheet> {
             ),
           ),
           const SizedBox(height: 12),
+          if (isEdit) ...[
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: kBad,
+                  side: BorderSide(color: kBad.withOpacity(0.5)),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                onPressed: _delete,
+                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                label: const Text('Delete habit'),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           SizedBox(
             width: double.infinity,
             child: FilledButton(
@@ -5759,8 +5817,7 @@ Future<void> showHabitDetails(BuildContext context, Habit h) {
                     side: BorderSide(color: kBad.withOpacity(0.5)),
                   ),
                   onPressed: () async {
-                    if (await confirmDelete(ctx, h.name)) {
-                      store.deleteHabit(h.id);
+                    if (await confirmAndDeleteHabit(ctx, h)) {
                       if (ctx.mounted) Navigator.pop(ctx);
                     }
                   },
@@ -6430,6 +6487,46 @@ class QuickLinksPage extends StatefulWidget {
 class _QuickLinksPageState extends State<QuickLinksPage> {
   final Set<String> _removing = {};
 
+  Widget _linkCard(BuildContext context, QuickLink link, int index) => SizedBox(
+        height: store.quickLinksHorizontal ? null : 88,
+        child: QuickLinkCard(
+          key: ValueKey(link.id),
+          link: link,
+          index: index,
+          horizontalView: store.quickLinksHorizontal,
+          removing: _removing.contains(link.id),
+          onOpen: () => openQuickLink(context, link),
+          onEdit: () => showQuickLinkSheet(context, link: link),
+          onDelete: () => _delete(context, link),
+        ),
+      );
+
+  Widget _linksLayout(BuildContext context, List<QuickLink> links) {
+    if (store.quickLinksHorizontal) {
+      return GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 180,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 1.0,
+        ),
+        itemCount: links.length,
+        itemBuilder: (context, index) => _linkCard(context, links[index], index),
+      );
+    }
+    return Column(
+      children: [
+        for (var i = 0; i < links.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          _linkCard(context, links[i], i),
+        ],
+      ],
+    );
+  }
+
   Future<void> _delete(BuildContext c, QuickLink l) async {
     if (!await confirmDelete(c, l.name)) return;
     if (mounted) setState(() => _removing.add(l.id));
@@ -6494,36 +6591,49 @@ class _QuickLinksPageState extends State<QuickLinksPage> {
                 subtitle: links.isEmpty
                     ? 'Save your favourite websites'
                     : '${links.length} saved',
-                actions: [GlassIconBtn(Icons.add_rounded, () => showQuickLinkSheet(c))],
+                actions: [
+                  Tooltip(
+                    message: store.quickLinksHorizontal
+                        ? 'Switch to vertical view'
+                        : 'Switch to horizontal view',
+                    child: GlassIconBtn(
+                      store.quickLinksHorizontal
+                          ? Icons.view_agenda_outlined
+                          : Icons.grid_view_rounded,
+                      () => store.setQuickLinksHorizontal(!store.quickLinksHorizontal),
+                    ),
+                  ),
+                  GlassIconBtn(Icons.add_rounded, () => showQuickLinkSheet(c)),
+                ],
               ),
               if (links.isEmpty)
                 _empty(c)
               else
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: EdgeInsets.zero,
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: 180,
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: 1.0,
+                  child: AnimatedSize(
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeInOutCubic,
+                    alignment: Alignment.topCenter,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                            begin: const Offset(0, 0.025),
+                            end: Offset.zero,
+                          ).animate(animation),
+                          child: child,
+                        ),
+                      ),
+                      child: KeyedSubtree(
+                        key: ValueKey(store.quickLinksHorizontal),
+                        child: _linksLayout(c, links),
+                      ),
                     ),
-                    itemCount: links.length,
-                    itemBuilder: (ctx, i) {
-                      final l = links[i];
-                      return QuickLinkCard(
-                        key: ValueKey(l.id),
-                        link: l,
-                        index: i,
-                        removing: _removing.contains(l.id),
-                        onOpen: () => openQuickLink(ctx, l),
-                        onEdit: () => showQuickLinkSheet(ctx, link: l),
-                        onDelete: () => _delete(ctx, l),
-                      );
-                    },
                   ),
                 ),
             ],
@@ -6537,12 +6647,13 @@ class _QuickLinksPageState extends State<QuickLinksPage> {
 class QuickLinkCard extends StatelessWidget {
   final QuickLink link;
   final int index;
-  final bool removing;
+  final bool removing, horizontalView;
   final VoidCallback onOpen, onEdit, onDelete;
   const QuickLinkCard({
     super.key,
     required this.link,
     required this.index,
+    required this.horizontalView,
     required this.removing,
     required this.onOpen,
     required this.onEdit,
@@ -6554,6 +6665,58 @@ class QuickLinkCard extends StatelessWidget {
     final on = onSurf(context);
     final col = linkColor(link.icon);
     final reduce = MediaQuery.disableAnimationsOf(context);
+    final icon = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 220),
+      transitionBuilder: (child, anim) =>
+          ScaleTransition(scale: anim, child: FadeTransition(opacity: anim, child: child)),
+      child: Container(
+        key: ValueKey(link.icon),
+        width: horizontalView ? 58 : 48,
+        height: horizontalView ? 58 : 48,
+        decoration: BoxDecoration(
+          color: col.withOpacity(0.2),
+          borderRadius: BorderRadius.circular(horizontalView ? 18 : 15),
+        ),
+        child: Icon(linkIcon(link.icon), size: horizontalView ? 28 : 24, color: col),
+      ),
+    );
+    final name = Text(
+      link.name,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      textAlign: horizontalView ? TextAlign.center : TextAlign.left,
+      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: on),
+    );
+    final menu = SizedBox(
+      width: 36,
+      height: 36,
+      child: PopupMenuButton<String>(
+        padding: EdgeInsets.zero,
+        tooltip: 'More',
+        icon: Icon(Icons.more_vert_rounded, size: 20, color: on.withOpacity(0.55)),
+        color: isDark(context) ? const Color(0xFF1B1636) : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        onSelected: (v) => v == 'edit' ? onEdit() : onDelete(),
+        itemBuilder: (_) => [
+          PopupMenuItem(
+            value: 'edit',
+            child: Row(children: [
+              Icon(Icons.edit_rounded, size: 18, color: on),
+              const SizedBox(width: 10),
+              Text('Edit', style: TextStyle(color: on)),
+            ]),
+          ),
+          const PopupMenuItem(
+            value: 'delete',
+            child: Row(children: [
+              Icon(Icons.delete_outline_rounded, size: 18, color: kBad),
+              SizedBox(width: 10),
+              Text('Delete', style: TextStyle(color: kBad)),
+            ]),
+          ),
+        ],
+      ),
+    );
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
       duration: reduce ? Duration.zero : Duration(milliseconds: 320 + (index < 8 ? index : 8) * 40),
@@ -6570,69 +6733,26 @@ class QuickLinkCard extends StatelessWidget {
           opacity: removing ? 0 : 1,
           duration: const Duration(milliseconds: 220),
           child: Glass(
-            padding: const EdgeInsets.all(14),
+            padding: EdgeInsets.all(horizontalView ? 14 : 12),
             onTap: removing ? null : onOpen,
-            child: Stack(clipBehavior: Clip.none, children: [
-              Center(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    transitionBuilder: (child, anim) =>
-                        ScaleTransition(scale: anim, child: FadeTransition(opacity: anim, child: child)),
-                    child: Container(
-                      key: ValueKey(link.icon),
-                      width: 58,
-                      height: 58,
-                      decoration: BoxDecoration(
-                        color: col.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Icon(linkIcon(link.icon), size: 28, color: col),
+            child: horizontalView
+                ? Stack(clipBehavior: Clip.none, children: [
+                    Center(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        icon,
+                        const SizedBox(height: 12),
+                        name,
+                      ]),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(link.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: on)),
-                ]),
-              ),
-              Positioned(
-                top: -4,
-                right: -6,
-                child: SizedBox(
-                  width: 36,
-                  height: 36,
-                  child: PopupMenuButton<String>(
-                    padding: EdgeInsets.zero,
-                    tooltip: 'More',
-                    icon: Icon(Icons.more_vert_rounded, size: 20, color: on.withOpacity(0.55)),
-                    color: isDark(context) ? const Color(0xFF1B1636) : Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                    onSelected: (v) => v == 'edit' ? onEdit() : onDelete(),
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: 'edit',
-                        child: Row(children: [
-                          Icon(Icons.edit_rounded, size: 18, color: on),
-                          const SizedBox(width: 10),
-                          Text('Edit', style: TextStyle(color: on)),
-                        ]),
-                      ),
-                      const PopupMenuItem(
-                        value: 'delete',
-                        child: Row(children: [
-                          Icon(Icons.delete_outline_rounded, size: 18, color: kBad),
-                          SizedBox(width: 10),
-                          Text('Delete', style: TextStyle(color: kBad)),
-                        ]),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ]),
+                    Positioned(top: -4, right: -6, child: menu),
+                  ])
+                : Row(children: [
+                    icon,
+                    const SizedBox(width: 12),
+                    Expanded(child: name),
+                    const SizedBox(width: 4),
+                    menu,
+                  ]),
           ),
         ),
       ),
@@ -8548,11 +8668,13 @@ class HabitCompactCard extends StatelessWidget {
     final currentStreak = streak(habit);
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 176),
-      child: Glass(
-        radius: 22,
-        padding: const EdgeInsets.all(13),
-        onTap: () => openHabitDetailPage(context, habit),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: GestureDetector(
+        onLongPress: () => confirmAndDeleteHabit(context, habit),
+        child: Glass(
+          radius: 22,
+          padding: const EdgeInsets.all(13),
+          onTap: () => openHabitDetailPage(context, habit),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Container(
               width: 42, height: 42, alignment: Alignment.center,
@@ -8578,7 +8700,8 @@ class HabitCompactCard extends StatelessWidget {
           HabitProgressBar(habit: habit, compact: true),
           const SizedBox(height: 4),
           _HabitStreakLine(value: currentStreak, color: on.withOpacity(0.62), fontSize: 10.5),
-        ]),
+          ]),
+        ),
       ),
     );
   }
