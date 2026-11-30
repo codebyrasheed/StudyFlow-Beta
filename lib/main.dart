@@ -36,6 +36,11 @@ bool sameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
 String newId() => DateTime.now().microsecondsSinceEpoch.toString();
 Color typeColor(String t) => t == 'Exam' ? kExam : kAssign;
+Color taskPriorityColor(String priority) => switch (priority) {
+      'high' => const Color(0xFFEF4444),
+      'medium' => const Color(0xFFEAB308),
+      _ => const Color(0xFF9CA3AF),
+    };
 bool isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
 Color onSurf(BuildContext c) => Theme.of(c).colorScheme.onSurface;
 
@@ -193,7 +198,7 @@ String legacyHabitIconKey(dynamic value) {
 
 // ───────────────────────── models ─────────────────────────
 class Assignment {
-  String id, title, subject, type;
+  String id, title, subject, type, faculty, priority, examTime, classroom;
   DateTime date;
   bool done;
   Assignment({
@@ -203,6 +208,10 @@ class Assignment {
     required this.type,
     required this.date,
     this.done = false,
+    this.faculty = '',
+    this.priority = 'low',
+    this.examTime = '',
+    this.classroom = '',
   });
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -211,6 +220,10 @@ class Assignment {
         'type': type,
         'date': date.millisecondsSinceEpoch,
         'done': done,
+        'faculty': faculty,
+        'priority': priority,
+        'examTime': examTime,
+        'classroom': classroom,
       };
   factory Assignment.fromJson(Map<String, dynamic> j) => Assignment(
         id: j['id'],
@@ -219,6 +232,12 @@ class Assignment {
         type: j['type'] ?? 'Assignment',
         date: DateTime.fromMillisecondsSinceEpoch(j['date']),
         done: j['done'] ?? false,
+        faculty: j['faculty'] ?? '',
+        priority: const {'high', 'medium', 'low'}.contains(j['priority'])
+            ? j['priority']
+            : 'low',
+        examTime: j['examTime'] ?? '',
+        classroom: j['classroom'] ?? '',
       );
 }
 
@@ -1347,7 +1366,7 @@ InputDecoration deco(BuildContext c, String label) => InputDecoration(
 
 // ───────────────────────── shell ─────────────────────────
 final navIndex = ValueNotifier<int>(0);
-final assignmentsFilter = ValueNotifier<String>('All');
+final assignmentsFilter = ValueNotifier<String>('Assignment');
 
 class Shell extends StatelessWidget {
   const Shell({super.key});
@@ -1546,14 +1565,6 @@ class DashboardPage extends StatelessWidget {
               padding: EdgeInsets.symmetric(horizontal: 20),
               child: TodayClassesCard(),
             ),
-            const SizedBox(height: 8),
-            const SectionTitle('Coming up'),
-            if (up.isEmpty)
-              const EmptyCard(
-                  Icons.coffee_rounded, 'Nothing due. Enjoy the free time!')
-            else
-              ...up.take(3).map(
-                  (a) => AssignmentTile(key: ValueKey('asg_${a.id}'), a: a)),
           ],
         );
       },
@@ -1589,6 +1600,7 @@ class _TodayClassesCardState extends State<TodayClassesCard>
     with WidgetsBindingObserver {
   Timer? _midnightTimer;
   DateTime _today = dateOnly(DateTime.now());
+  bool _expanded = false;
 
   @override
   void initState() {
@@ -1631,7 +1643,8 @@ class _TodayClassesCardState extends State<TodayClassesCard>
         builder: (context, _) {
           final on = onSurf(context);
           final classes = store.classesFor(_today);
-          final shown = classes.take(3).toList();
+          final hasMore = classes.length > 3;
+          final shown = _expanded ? classes : classes.take(3).toList();
           return Glass(
             padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
             radius: 22,
@@ -1675,22 +1688,29 @@ class _TodayClassesCardState extends State<TodayClassesCard>
                 Text('No classes scheduled for today.',
                     style: TextStyle(
                         fontSize: 13, color: on.withValues(alpha: 0.68)))
-              else ...[
-                for (final item in shown) ...[
-                  _TodayClassRow(schedule: item),
-                  if (item != shown.last) const SizedBox(height: 6),
-                ],
-                if (classes.length > shown.length) ...[
-                  const SizedBox(height: 6),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: () => _openManager(context),
-                      child: Text('View ${classes.length - shown.length} more'),
-                    ),
+              else
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeInOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: Column(
+                    key: ValueKey(_expanded),
+                    children: [
+                      for (final item in shown) ...[
+                        _TodayClassRow(schedule: item),
+                        if (item != shown.last) const SizedBox(height: 6),
+                      ],
+                    ],
                   ),
-                ],
-              ],
+                ),
+              if (hasMore)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => setState(() => _expanded = !_expanded),
+                    child: Text(_expanded ? 'Show Less' : 'View More'),
+                  ),
+                ),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
@@ -3198,9 +3218,13 @@ Future<void> showAssignmentSheet(BuildContext context,
     {Assignment? a, DateTime? date}) {
   final title = TextEditingController(text: a?.title ?? '');
   final subject = TextEditingController(text: a?.subject ?? '');
+  final faculty = TextEditingController(text: a?.faculty ?? '');
+  final classroom = TextEditingController(text: a?.classroom ?? '');
   String type = a?.type ?? 'Assignment';
+  String priority = a?.priority ?? 'low';
+  String examTime = a?.examTime ?? '';
   DateTime d = a?.date ?? date ?? DateTime.now();
-  return showModalBottomSheet(
+  return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -3225,11 +3249,18 @@ Future<void> showAssignmentSheet(BuildContext context,
                   const SizedBox(height: 16),
                   TextField(
                       controller: title,
-                      decoration: deco(ctx, 'Title (e.g. Maths Final)')),
+                      textCapitalization: TextCapitalization.sentences,
+                      decoration: deco(ctx, 'Task Title *')),
                   const SizedBox(height: 12),
                   TextField(
                       controller: subject,
-                      decoration: deco(ctx, 'Subject (optional)')),
+                      textCapitalization: TextCapitalization.words,
+                      decoration: deco(ctx, 'Subject Name *')),
+                  const SizedBox(height: 12),
+                  TextField(
+                      controller: faculty,
+                      textCapitalization: TextCapitalization.words,
+                      decoration: deco(ctx, 'Subject Faculty (optional)')),
                   const SizedBox(height: 14),
                   SizedBox(
                     width: double.infinity,
@@ -3248,6 +3279,43 @@ Future<void> showAssignmentSheet(BuildContext context,
                       onSelectionChanged: (s) => set(() => type = s.first),
                     ),
                   ),
+                  if (type == 'Exam') ...[
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(16)),
+                          ),
+                          icon: const Icon(Icons.access_time_rounded),
+                          label: Text(examTime.isEmpty
+                              ? 'Exam time (optional)'
+                              : _formatExamTime(examTime)),
+                          onPressed: () async {
+                            final initial = _parseExamTime(examTime);
+                            final picked = await showTimePicker(
+                              context: ctx,
+                              initialTime: initial,
+                            );
+                            if (picked != null) {
+                              set(() => examTime =
+                                  '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}');
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: classroom,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: deco(ctx, 'Classroom (optional)'),
+                        ),
+                      ),
+                    ]),
+                  ],
                   const SizedBox(height: 14),
                   SizedBox(
                     width: double.infinity,
@@ -3270,6 +3338,36 @@ Future<void> showAssignmentSheet(BuildContext context,
                       },
                     ),
                   ),
+                  const SizedBox(height: 16),
+                  Text('Task Priority',
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: onSurf(ctx))),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: const ['high', 'medium', 'low'].map((value) {
+                      final label = switch (value) {
+                        'high' => 'High',
+                        'medium' => 'Medium',
+                        _ => 'Low',
+                      };
+                      final color = switch (value) {
+                        'high' => Color(0xFFEF4444),
+                        'medium' => Color(0xFFEAB308),
+                        _ => Color(0xFF9CA3AF),
+                      };
+                      return ChoiceChip(
+                        label: Text(label),
+                        avatar: CircleAvatar(radius: 5, backgroundColor: color),
+                        selected: priority == value,
+                        selectedColor: color.withValues(alpha: 0.24),
+                        onSelected: (_) => set(() => priority = value),
+                      );
+                    }).toList(),
+                  ),
                   const SizedBox(height: 18),
                   SizedBox(
                     width: double.infinity,
@@ -3280,7 +3378,15 @@ Future<void> showAssignmentSheet(BuildContext context,
                         padding: const EdgeInsets.symmetric(vertical: 15),
                       ),
                       onPressed: () {
-                        if (title.text.trim().isEmpty) return;
+                        if (title.text.trim().isEmpty ||
+                            subject.text.trim().isEmpty) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            const SnackBar(
+                                content: Text(
+                                    'Enter both a task title and subject name.')),
+                          );
+                          return;
+                        }
                         if (a == null) {
                           store.addAssignment(Assignment(
                             id: newId(),
@@ -3288,12 +3394,22 @@ Future<void> showAssignmentSheet(BuildContext context,
                             subject: subject.text.trim(),
                             type: type,
                             date: d,
+                            faculty: faculty.text.trim(),
+                            priority: priority,
+                            examTime: type == 'Exam' ? examTime : '',
+                            classroom:
+                                type == 'Exam' ? classroom.text.trim() : '',
                           ));
                         } else {
                           a.title = title.text.trim();
                           a.subject = subject.text.trim();
+                          a.faculty = faculty.text.trim();
+                          a.priority = priority;
                           a.type = type;
                           a.date = d;
+                          a.examTime = type == 'Exam' ? examTime : '';
+                          a.classroom =
+                              type == 'Exam' ? classroom.text.trim() : '';
                           store.updateAssignment(a);
                         }
                         Navigator.pop(ctx);
@@ -3313,7 +3429,243 @@ Future<void> showAssignmentSheet(BuildContext context,
         ),
       );
     }),
+  ).whenComplete(() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      title.dispose();
+      subject.dispose();
+      faculty.dispose();
+      classroom.dispose();
+    });
+  });
+}
+
+TimeOfDay _parseExamTime(String value) {
+  final parts = value.split(':');
+  if (parts.length != 2) return const TimeOfDay(hour: 9, minute: 0);
+  return TimeOfDay(
+    hour: (int.tryParse(parts[0]) ?? 9).clamp(0, 23),
+    minute: (int.tryParse(parts[1]) ?? 0).clamp(0, 59),
   );
+}
+
+String _formatExamTime(String value) => DateFormat('h:mm a').format(DateTime(
+    2000, 1, 1, _parseExamTime(value).hour, _parseExamTime(value).minute));
+
+class _AssignmentSection extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final List<Assignment> items;
+  final String emptyLabel;
+  final bool swipe;
+  final bool completed;
+
+  const _AssignmentSection({
+    required this.title,
+    required this.icon,
+    required this.items,
+    required this.emptyLabel,
+    required this.swipe,
+    this.completed = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+      child: Glass(
+        radius: 22,
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(icon, size: 18, color: kAccent),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(title,
+                  style: TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w800, color: on)),
+            ),
+            Text('${items.length}',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: on.withValues(alpha: 0.58))),
+          ]),
+          const SizedBox(height: 10),
+          if (items.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(emptyLabel,
+                  style: TextStyle(
+                      fontSize: 13, color: on.withValues(alpha: 0.62))),
+            )
+          else
+            for (final item in items)
+              _AssignmentTaskCard(
+                key: ValueKey('task_${item.id}'),
+                assignment: item,
+                swipe: swipe,
+                completed: completed,
+              ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _AssignmentTaskCard extends StatelessWidget {
+  final Assignment assignment;
+  final bool swipe;
+  final bool completed;
+
+  const _AssignmentTaskCard({
+    super.key,
+    required this.assignment,
+    required this.swipe,
+    required this.completed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final card = _buildCard(context);
+    if (!swipe) return card;
+    return Dismissible(
+      key: ValueKey('task_swipe_${assignment.id}'),
+      direction: DismissDirection.horizontal,
+      dismissThresholds: const {
+        DismissDirection.startToEnd: 0.35,
+        DismissDirection.endToStart: 0.35,
+      },
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.startToEnd) {
+          selectionHaptic();
+          assignment.done = !assignment.done;
+          store.updateAssignment(assignment);
+          return false;
+        }
+        return true;
+      },
+      onDismissed: (_) => store.deleteAssignment(assignment.id),
+      background: Container(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 18),
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: kHabit.withValues(alpha: 0.22),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Icon(assignment.done ? Icons.undo_rounded : Icons.check_rounded,
+            color: kHabit),
+      ),
+      secondaryBackground: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 18),
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: kBad.withValues(alpha: 0.22),
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: const Icon(Icons.delete_outline_rounded, color: kBad),
+      ),
+      child: card,
+    );
+  }
+
+  Widget _buildCard(BuildContext context) {
+    final on = onSurf(context);
+    final muted = on.withValues(alpha: completed ? 0.58 : 0.9);
+    final metadata = <String>[
+      DateFormat('EEE, d MMM yyyy').format(assignment.date),
+    ];
+    if (assignment.type == 'Exam' && assignment.examTime.isNotEmpty) {
+      metadata.add(_formatExamTime(assignment.examTime));
+    }
+    if (assignment.type == 'Exam' && assignment.classroom.isNotEmpty) {
+      metadata.add('Room ${assignment.classroom}');
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Glass(
+        radius: 18,
+        padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
+        onTap: () => showAssignmentDetails(context, assignment),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Container(
+            width: 4,
+            height: 58,
+            decoration: BoxDecoration(
+              color: taskPriorityColor(assignment.priority),
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(assignment.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: muted,
+                    decoration: completed ? TextDecoration.lineThrough : null,
+                  )),
+              if (assignment.subject.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(assignment.subject,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 12, color: on.withValues(alpha: 0.68))),
+                ),
+              if (assignment.faculty.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(assignment.faculty,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 11.5, color: on.withValues(alpha: 0.58))),
+                ),
+              const SizedBox(height: 5),
+              Wrap(
+                spacing: 8,
+                runSpacing: 3,
+                children: [
+                  Pill(assignment.type, typeColor(assignment.type)),
+                  for (final value in metadata)
+                    Text(value,
+                        style: TextStyle(
+                            fontSize: 11.5, color: on.withValues(alpha: 0.62))),
+                ],
+              ),
+            ]),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: completed ? 'Reset completion' : 'Mark complete',
+            icon: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              child: Icon(
+                assignment.done
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                key: ValueKey(assignment.done),
+                color: assignment.done ? kHabit : on.withValues(alpha: 0.5),
+              ),
+            ),
+            onPressed: () {
+              assignment.done = !assignment.done;
+              store.updateAssignment(assignment);
+            },
+          ),
+        ]),
+      ),
+    );
+  }
 }
 
 class AssignmentsPage extends StatefulWidget {
@@ -3329,17 +3681,28 @@ class _AssignmentsPageState extends State<AssignmentsPage> {
       listenable: Listenable.merge([store, assignmentsFilter]),
       builder: (c, _) {
         final filter = assignmentsFilter.value;
-        final today = dateOnly(DateTime.now());
         final all = store.sorted
             .where((a) => filter == 'All' || a.type == filter)
             .toList();
-        final overdue = all
-            .where((a) => !a.done && dateOnly(a.date).isBefore(today))
-            .toList();
-        final upcoming = all
-            .where((a) => !a.done && !dateOnly(a.date).isBefore(today))
-            .toList();
+        final upcoming = all.where((a) => !a.done).toList();
+        // Assignment records do not currently store a completion timestamp, so
+        // keep the existing stable due-date order instead of inventing one.
         final done = all.where((a) => a.done).toList();
+        final upcomingAssignments = upcoming
+            .where((assignment) => assignment.type == 'Assignment')
+            .toList();
+        final upcomingExams =
+            upcoming.where((assignment) => assignment.type == 'Exam').toList();
+        final completedAssignments = done
+            .where((assignment) => assignment.type == 'Assignment')
+            .toList();
+        final completedExams =
+            done.where((assignment) => assignment.type == 'Exam').toList();
+        final completed = filter == 'All'
+            ? done
+            : filter == 'Exam'
+                ? completedExams
+                : completedAssignments;
         return Stack(children: [
           Positioned.fill(
             child: RevealList(
@@ -3364,30 +3727,38 @@ class _AssignmentsPageState extends State<AssignmentsPage> {
                     }).toList(),
                   ),
                 ),
-                if (all.isEmpty)
-                  const EmptyCard(Icons.event_note_rounded,
-                      'Nothing here yet.\nTap + to add an exam or assignment.'),
-                if (overdue.isNotEmpty) ...[
-                  const SectionTitle('Overdue'),
-                  ...overdue.map((a) => AssignmentTile(
-                      key: ValueKey('asg_${a.id}'),
-                      a: a,
-                      swipe: store.swipeActions)),
-                ],
-                if (upcoming.isNotEmpty) ...[
-                  const SectionTitle('Upcoming'),
-                  ...upcoming.map((a) => AssignmentTile(
-                      key: ValueKey('asg_${a.id}'),
-                      a: a,
-                      swipe: store.swipeActions)),
-                ],
-                if (done.isNotEmpty) ...[
-                  const SectionTitle('Completed'),
-                  ...done.map((a) => AssignmentTile(
-                      key: ValueKey('asg_${a.id}'),
-                      a: a,
-                      swipe: store.swipeActions)),
-                ],
+                if (filter == 'All' || filter == 'Assignment')
+                  _AssignmentSection(
+                    title: 'Upcoming Assignments',
+                    icon: Icons.edit_note_rounded,
+                    items: upcomingAssignments,
+                    emptyLabel: 'No upcoming assignments.',
+                    swipe: store.swipeActions,
+                  ),
+                if (filter == 'All' || filter == 'Exam')
+                  _AssignmentSection(
+                    title: 'Upcoming Exams',
+                    icon: Icons.school_rounded,
+                    items: upcomingExams,
+                    emptyLabel: 'No upcoming exams.',
+                    swipe: store.swipeActions,
+                  ),
+                _AssignmentSection(
+                  title: filter == 'All'
+                      ? 'Completed'
+                      : filter == 'Exam'
+                          ? 'Completed Exams'
+                          : 'Completed Assignments',
+                  icon: Icons.check_circle_outline_rounded,
+                  items: completed,
+                  emptyLabel: filter == 'Exam'
+                      ? 'No completed exams.'
+                      : filter == 'Assignment'
+                          ? 'No completed assignments.'
+                          : 'No completed tasks.',
+                  swipe: store.swipeActions,
+                  completed: true,
+                ),
               ],
             ),
           ),
@@ -3404,6 +3775,25 @@ class _AssignmentsPageState extends State<AssignmentsPage> {
 }
 
 // ───────────────────────── calendar ─────────────────────────
+enum CalendarDayKind { none, assignment, exam, overload }
+
+CalendarDayKind calendarDayKind(
+    DateTime day, Iterable<Assignment> assignments) {
+  Assignment? singleActive;
+  var activeCount = 0;
+  for (final assignment in assignments) {
+    if (assignment.done || !sameDay(assignment.date, day)) continue;
+    if (assignment.type != 'Assignment' && assignment.type != 'Exam') continue;
+    activeCount++;
+    if (activeCount > 1) return CalendarDayKind.overload;
+    singleActive = assignment;
+  }
+  if (singleActive == null) return CalendarDayKind.none;
+  return singleActive.type == 'Exam'
+      ? CalendarDayKind.exam
+      : CalendarDayKind.assignment;
+}
+
 class CalendarPage extends StatefulWidget {
   const CalendarPage({super.key});
   @override
@@ -3414,17 +3804,85 @@ class _CalendarPageState extends State<CalendarPage> {
   DateTime focused = DateTime.now();
   DateTime selected = DateTime.now();
 
-  Widget legend(String t, Color c) =>
+  Widget _calendarDayCell(BuildContext context, DateTime day,
+      {bool selected = false, bool today = false}) {
+    final on = onSurf(context);
+    final kind = calendarDayKind(day, store.assignments);
+    final background = switch (kind) {
+      CalendarDayKind.assignment => const Color(0xFFDBEAFE),
+      CalendarDayKind.exam => const Color(0xFFFEE2E2),
+      CalendarDayKind.overload => const Color(0xFFFFEDD5),
+      CalendarDayKind.none =>
+        on.withValues(alpha: isDark(context) ? 0.07 : 0.06),
+    };
+    final foreground = switch (kind) {
+      CalendarDayKind.assignment => const Color(0xFF1E3A8A),
+      CalendarDayKind.exam => const Color(0xFF991B1B),
+      CalendarDayKind.overload => const Color(0xFF9A3412),
+      CalendarDayKind.none => on,
+    };
+    final borderColor = selected
+        ? kAccent
+        : today
+            ? kAccent.withValues(alpha: 0.8)
+            : on.withValues(alpha: 0.14);
+    final todayDot = today;
+    return Container(
+      key: ValueKey('calendar_day_${dayKey(day)}'),
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(
+          color: borderColor,
+          width: selected
+              ? 2
+              : today
+                  ? 1.4
+                  : 0.7,
+        ),
+      ),
+      child: Stack(alignment: Alignment.center, children: [
+        Text('${day.day}',
+            style: TextStyle(
+                color: foreground,
+                fontSize: 13,
+                fontWeight:
+                    selected || today ? FontWeight.w800 : FontWeight.w600)),
+        if (todayDot)
+          Positioned(
+            key: ValueKey('calendar_today_dot_${dayKey(day)}'),
+            bottom: 2,
+            child: Container(
+              width: 3,
+              height: 3,
+              decoration: const BoxDecoration(
+                color: kAccent,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  Widget legend(String text, Color background, Color foreground) =>
       Row(mainAxisSize: MainAxisSize.min, children: [
         Container(
-            width: 14,
-            height: 4,
-            decoration: BoxDecoration(
-                color: c, borderRadius: BorderRadius.circular(2))),
+          width: 11,
+          height: 11,
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(3),
+            border: Border.all(color: foreground.withValues(alpha: 0.65)),
+          ),
+        ),
         const SizedBox(width: 6),
-        Text(t,
+        Text(text,
             style: TextStyle(
-                fontSize: 12.5, color: onSurf(context).withOpacity(0.7))),
+                fontSize: 12.5, color: onSurf(context).withValues(alpha: 0.7))),
       ]);
 
   @override
@@ -3433,6 +3891,8 @@ class _CalendarPageState extends State<CalendarPage> {
       listenable: store,
       builder: (c, _) {
         final on = onSurf(c);
+        // Keep completed records visible for historical inspection, while only
+        // active records determine a date's heatmap colour and overload state.
         final dayAssign =
             store.sorted.where((a) => sameDay(a.date, selected)).toList();
         return RevealList(
@@ -3459,9 +3919,12 @@ class _CalendarPageState extends State<CalendarPage> {
                     focused = f;
                   }),
                   onPageChanged: (f) => focused = f,
-                  eventLoader: (day) => <Object>[
-                    ...store.assignments.where((a) => sameDay(a.date, day)),
-                  ],
+                  eventLoader: (day) => store.assignments
+                      .where((a) =>
+                          !a.done &&
+                          sameDay(a.date, day) &&
+                          (a.type == 'Assignment' || a.type == 'Exam'))
+                      .toList(),
                   headerStyle: HeaderStyle(
                     formatButtonVisible: false,
                     titleCentered: true,
@@ -3482,51 +3945,15 @@ class _CalendarPageState extends State<CalendarPage> {
                     outsideDaysVisible: false,
                     defaultTextStyle: TextStyle(color: on),
                     weekendTextStyle: TextStyle(color: on.withOpacity(0.85)),
-                    todayTextStyle:
-                        TextStyle(color: on, fontWeight: FontWeight.w700),
-                    todayDecoration: BoxDecoration(
-                      color: kAccent.withOpacity(0.35),
-                      shape: BoxShape.circle,
-                    ),
-                    selectedTextStyle: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.w700),
-                    selectedDecoration: const BoxDecoration(
-                        color: kAccent, shape: BoxShape.circle),
+                    cellMargin: const EdgeInsets.symmetric(vertical: 3),
                   ),
                   calendarBuilders: CalendarBuilders<Object>(
-                    markerBuilder: (ctx, day, events) {
-                      if (events.isEmpty) return null;
-                      // exams first, then assignments; at most 6 bars in two rows of 3
-                      final items = events.whereType<Assignment>().toList()
-                        ..sort((x, y) => (x.type == 'Exam' ? 0 : 1)
-                            .compareTo(y.type == 'Exam' ? 0 : 1));
-                      final shown =
-                          items.length > 6 ? items.sublist(0, 6) : items;
-                      Widget bar(Assignment e) => Container(
-                            width: 9,
-                            height: 3,
-                            margin: const EdgeInsets.all(1),
-                            decoration: BoxDecoration(
-                              color: typeColor(e.type),
-                              borderRadius: BorderRadius.circular(1.5),
-                            ),
-                          );
-                      return Positioned(
-                        bottom: 3,
-                        child: PopIn(
-                          child:
-                              Column(mainAxisSize: MainAxisSize.min, children: [
-                            Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: shown.take(3).map(bar).toList()),
-                            if (shown.length > 3)
-                              Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: shown.skip(3).map(bar).toList()),
-                          ]),
-                        ),
-                      );
-                    },
+                    markerBuilder: (ctx, day, events) => null,
+                    defaultBuilder: (ctx, day, _) => _calendarDayCell(ctx, day),
+                    todayBuilder: (ctx, day, _) => _calendarDayCell(ctx, day,
+                        today: true, selected: isSameDay(selected, day)),
+                    selectedBuilder: (ctx, day, _) => _calendarDayCell(ctx, day,
+                        selected: true, today: isSameDay(DateTime.now(), day)),
                   ),
                 ),
               ),
@@ -3534,8 +3961,12 @@ class _CalendarPageState extends State<CalendarPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 14, 20, 0),
               child: Wrap(spacing: 18, children: [
-                legend('Exam', kExam),
-                legend('Assignment', kAssign),
+                legend('Assignment', const Color(0xFFDBEAFE),
+                    const Color(0xFF1E3A8A)),
+                legend(
+                    'Exam', const Color(0xFFFEE2E2), const Color(0xFF991B1B)),
+                legend('Overload', const Color(0xFFFFEDD5),
+                    const Color(0xFF9A3412)),
               ]),
             ),
             const SizedBox(height: 6),
@@ -3547,11 +3978,98 @@ class _CalendarPageState extends State<CalendarPage> {
             if (dayAssign.isEmpty)
               const EmptyCard(
                   Icons.event_note_rounded, 'Nothing scheduled for this day.'),
-            ...dayAssign
-                .map((a) => AssignmentTile(key: ValueKey('asg_${a.id}'), a: a)),
+            ...dayAssign.map((assignment) => _CalendarEventCard(
+                  key: ValueKey('calendar_event_${assignment.id}'),
+                  assignment: assignment,
+                )),
           ],
         );
       },
+    );
+  }
+}
+
+class _CalendarEventCard extends StatelessWidget {
+  final Assignment assignment;
+
+  const _CalendarEventCard({super.key, required this.assignment});
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    final completed = assignment.done;
+    final dateLabel = DateFormat('EEE, d MMM yyyy').format(assignment.date);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+      child: Glass(
+        radius: 18,
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Container(
+            width: 4,
+            height: 56,
+            decoration: BoxDecoration(
+              color: taskPriorityColor(assignment.priority),
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(assignment.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: on.withValues(alpha: completed ? 0.58 : 0.92),
+                    decoration: completed ? TextDecoration.lineThrough : null,
+                  )),
+              if (assignment.subject.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(assignment.subject,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 12, color: on.withValues(alpha: 0.68))),
+                ),
+              if (assignment.faculty.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(assignment.faculty,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 11.5, color: on.withValues(alpha: 0.58))),
+                ),
+              const SizedBox(height: 5),
+              Wrap(
+                spacing: 8,
+                runSpacing: 3,
+                children: [
+                  Pill(assignment.type, typeColor(assignment.type)),
+                  if (completed) Pill('Completed', kHabit),
+                  Text(dateLabel,
+                      style: TextStyle(
+                          fontSize: 11.5, color: on.withValues(alpha: 0.62))),
+                  if (assignment.type == 'Exam' &&
+                      assignment.examTime.isNotEmpty)
+                    Text(_formatExamTime(assignment.examTime),
+                        style: TextStyle(
+                            fontSize: 11.5, color: on.withValues(alpha: 0.62))),
+                  if (assignment.type == 'Exam' &&
+                      assignment.classroom.isNotEmpty)
+                    Text('Room ${assignment.classroom}',
+                        style: TextStyle(
+                            fontSize: 11.5, color: on.withValues(alpha: 0.62))),
+                ],
+              ),
+            ]),
+          ),
+        ]),
+      ),
     );
   }
 }
@@ -7106,6 +7624,13 @@ Future<void> showAssignmentDetails(BuildContext context, Assignment a) {
                         style: TextStyle(
                             fontSize: 14, color: on.withOpacity(0.65))),
                   ),
+                if (a.faculty.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(a.faculty,
+                        style: TextStyle(
+                            fontSize: 13, color: on.withValues(alpha: 0.6))),
+                  ),
                 const SizedBox(height: 16),
                 Row(children: [
                   Icon(Icons.event_rounded, size: 18, color: c),
@@ -7114,6 +7639,20 @@ Future<void> showAssignmentDetails(BuildContext context, Assignment a) {
                       style:
                           TextStyle(fontSize: 14, color: on.withOpacity(0.8))),
                 ]),
+                if (a.type == 'Exam' &&
+                    (a.examTime.isNotEmpty || a.classroom.isNotEmpty)) ...[
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 12, runSpacing: 6, children: [
+                    if (a.examTime.isNotEmpty)
+                      Text(_formatExamTime(a.examTime),
+                          style: TextStyle(
+                              fontSize: 13, color: on.withOpacity(0.7))),
+                    if (a.classroom.isNotEmpty)
+                      Text('Room ${a.classroom}',
+                          style: TextStyle(
+                              fontSize: 13, color: on.withOpacity(0.7))),
+                  ]),
+                ],
                 const SizedBox(height: 20),
                 Row(children: [
                   Expanded(
