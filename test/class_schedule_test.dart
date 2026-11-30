@@ -1,0 +1,259 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:study_flow/class_schedule.dart';
+import 'package:study_flow/main.dart' as app;
+
+ClassSchedule schedule({
+  String id = 'schedule',
+  String name = 'Aptitude',
+  int start = 9 * 60,
+  int end = 10 * 60,
+  List<int> weekdays = const [DateTime.wednesday],
+  DateTime? begins,
+  DateTime? ends,
+  ClassPriority priority = ClassPriority.medium,
+}) =>
+    ClassSchedule(
+      id: id,
+      name: name,
+      classroom: '2211',
+      startMinutes: start,
+      endMinutes: end,
+      weekdays: weekdays,
+      priority: priority,
+      startDate: begins ?? DateTime(2027, 1, 4),
+      endDate: ends ?? DateTime(2027, 4, 30),
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('ClassSchedule recurrence', () {
+    test('supports multiple weekdays and inclusive recurrence dates', () {
+      final item =
+          schedule(weekdays: const [DateTime.wednesday, DateTime.monday]);
+
+      expect(item.weekdays, [DateTime.monday, DateTime.wednesday]);
+      expect(item.occursOn(DateTime(2027, 1, 4)), isTrue); // start date
+      expect(item.occursOn(DateTime(2027, 1, 6)), isTrue);
+      expect(item.occursOn(DateTime(2027, 1, 5)), isFalse);
+      expect(item.occursOn(DateTime(2027, 1, 3)), isFalse); // before start
+      expect(item.occursOn(DateTime(2027, 5, 3)), isFalse); // after end
+    });
+
+    test('classes on the same weekday remain separate and sort by start time',
+        () {
+      final later = schedule(id: 'later', name: 'Aptitude', start: 14 * 60);
+      final early = schedule(id: 'early', name: 'Aptitude', start: 9 * 60);
+      final other = schedule(id: 'other', name: 'Networks', start: 11 * 60);
+
+      final result =
+          classesForDate([later, other, early], DateTime(2027, 1, 6));
+
+      expect(result.map((item) => item.id), ['early', 'other', 'later']);
+      expect(result.where((item) => item.name == 'Aptitude'), hasLength(2));
+    });
+
+    test('detects actual recurring overlaps and permits touching time ranges',
+        () {
+      final first = schedule(start: 9 * 60, end: 10 * 60);
+      final overlap =
+          schedule(id: 'overlap', start: 9 * 60 + 50, end: 10 * 60 + 30);
+      final adjacent = schedule(id: 'adjacent', start: 10 * 60, end: 11 * 60);
+
+      expect(classSchedulesOverlap(first, overlap), isTrue);
+      expect(classSchedulesOverlap(first, adjacent), isFalse);
+    });
+
+    test(
+        'ignores a weekday that does not occur inside a short date intersection',
+        () {
+      final first = schedule(
+        weekdays: const [DateTime.wednesday],
+        begins: DateTime(2027, 1, 4),
+        ends: DateTime(2027, 1, 4),
+      );
+      final second = schedule(
+        id: 'second',
+        weekdays: const [DateTime.wednesday],
+        begins: DateTime(2027, 1, 4),
+        ends: DateTime(2027, 1, 4),
+      );
+
+      expect(classSchedulesOverlap(first, second), isFalse);
+    });
+
+    test('round trips schedule fields through JSON', () {
+      final original = schedule(
+        weekdays: const [DateTime.monday, DateTime.friday],
+        priority: ClassPriority.high,
+      );
+      final restored = ClassSchedule.fromJson(original.toJson());
+
+      expect(restored.id, original.id);
+      expect(restored.name, original.name);
+      expect(restored.weekdays, original.weekdays);
+      expect(restored.priority, ClassPriority.high);
+      expect(restored.startDate, DateTime(2027, 1, 4));
+      expect(restored.endDate, DateTime(2027, 4, 30));
+    });
+  });
+
+  test(
+      'schedule definitions persist and reload through Store SharedPreferences',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final originalStore = app.Store();
+    await originalStore.load();
+    originalStore.addClassSchedule(
+        schedule(weekdays: const [DateTime.monday, DateTime.friday]));
+
+    final restartedStore = app.Store();
+    await restartedStore.load();
+
+    expect(restartedStore.classSchedules, hasLength(1));
+    expect(restartedStore.classesFor(DateTime(2027, 1, 8)), hasLength(1));
+    expect(restartedStore.classesFor(DateTime(2027, 1, 6)), isEmpty);
+  });
+
+  test('Store add, edit, and delete operations keep entries independent',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final scheduleStore = app.Store();
+    await scheduleStore.load();
+    final first = schedule(id: 'first', name: 'Aptitude');
+    final second = schedule(id: 'second', name: 'Aptitude', start: 11 * 60);
+    scheduleStore.addClassSchedule(first);
+    scheduleStore.addClassSchedule(second);
+    scheduleStore.updateClassSchedule(schedule(id: 'first', name: 'Networks'));
+
+    expect(scheduleStore.classSchedules, hasLength(2));
+    expect(scheduleStore.classSchedules.first.name, 'Networks');
+    scheduleStore.deleteClassSchedule('first');
+    expect(scheduleStore.classSchedules.map((item) => item.id), ['second']);
+  });
+
+  testWidgets('Classes Manager tool is available in both Tools Hub layouts',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await app.store.load();
+    await tester.pumpWidget(const MaterialApp(home: app.ToolsHubPage()));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tool_Classes Manager')), findsOneWidget);
+
+    app.store.setToolsHubHorizontal(true);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tool_Classes Manager')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    app.store.setToolsHubHorizontal(false);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('tool_Classes Manager')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('class form adds, edits, and deletes a recurring entry',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await app.store.load();
+    app.store.classSchedules.clear();
+    Future<void> openForm(ClassSchedule? item) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  app.showClassScheduleForm(context, schedule: item),
+              child: const Text('Open class form'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('Open class form'));
+      await tester.pumpAndSettle();
+    }
+
+    await openForm(null);
+    await tester.enterText(find.byType(TextFormField).at(0), 'Discrete Math');
+    await tester.enterText(find.byType(TextFormField).at(1), 'B-204');
+    await tester.tap(find.widgetWithText(FilterChip, 'Wed'));
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    final addButton = find.widgetWithText(FilledButton, 'Add class');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -420));
+    await tester.pumpAndSettle();
+    await tester.tap(addButton);
+    await tester.pumpAndSettle();
+    expect(app.store.classSchedules, hasLength(1));
+    expect(app.store.classSchedules.single.weekdays, [DateTime.wednesday]);
+
+    await openForm(app.store.classSchedules.single);
+    await tester.enterText(
+        find.byType(TextFormField).at(0), 'Discrete Math II');
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    final saveButton = find.widgetWithText(FilledButton, 'Save changes');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -420));
+    await tester.pumpAndSettle();
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+    expect(app.store.classSchedules.single.name, 'Discrete Math II');
+
+    await tester.pumpWidget(const MaterialApp(home: app.ClassesManagerPage()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete class'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(app.store.classSchedules, isEmpty);
+  });
+
+  testWidgets('Dashboard class card refreshes when Store schedule changes',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await app.store.load();
+    app.store.classSchedules.clear();
+    tester.view.physicalSize = const Size(320, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Widget dashboardCard(ThemeMode mode) => MaterialApp(
+          theme: ThemeData.light(),
+          darkTheme: ThemeData.dark(),
+          themeMode: mode,
+          home: const Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(12),
+              child: app.TodayClassesCard(),
+            ),
+          ),
+        );
+    await tester.pumpWidget(dashboardCard(ThemeMode.light));
+
+    final today = DateTime.now();
+    if (today.weekday <= DateTime.saturday) {
+      app.store.addClassSchedule(schedule(
+        id: 'today',
+        name: 'Networks',
+        weekdays: [today.weekday],
+        begins: DateTime(today.year, today.month, today.day),
+        ends: DateTime(today.year, today.month, today.day),
+      ));
+      await tester.pump();
+      expect(find.text('Networks'), findsOneWidget);
+      expect(find.textContaining('2211'), findsOneWidget);
+      expect(find.textContaining('09:00 AM'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(dashboardCard(ThemeMode.dark));
+      await tester.pump();
+      expect(find.text('Networks'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      app.store.deleteClassSchedule('today');
+      await tester.pump();
+    }
+    expect(find.text('No classes scheduled for today.'), findsOneWidget);
+  });
+}

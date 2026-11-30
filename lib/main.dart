@@ -22,6 +22,7 @@ import 'package:pdfrx/pdfrx.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+import 'class_schedule.dart';
 
 // ───────────────────────── helpers ─────────────────────────
 const kExam = Color(0xFFFF6B8A);
@@ -42,12 +43,10 @@ Color onSurf(BuildContext c) => Theme.of(c).colorScheme.onSurface;
 /// is visible. The supplied content stays mounted and can scroll within this bound.
 Widget keyboardAwareSheet(BuildContext context, Widget child) {
   final media = MediaQuery.of(context);
-  final maxHeight = (media.size.height -
-          media.viewInsets.bottom -
-          media.padding.top -
-          24)
-      .clamp(180.0, media.size.height)
-      .toDouble();
+  final maxHeight =
+      (media.size.height - media.viewInsets.bottom - media.padding.top - 24)
+          .clamp(180.0, media.size.height)
+          .toDouble();
   return AnimatedPadding(
     duration: const Duration(milliseconds: 220),
     curve: Curves.easeOutCubic,
@@ -86,7 +85,8 @@ int streak(Habit h) {
   // Walk backwards from today (or yesterday if today isn't completed yet).
   // For weekday-scheduled habits, unscheduled rest days do not break a streak.
   final createdDay = h.created == null ? null : DateTime.tryParse(h.created!);
-  final floor = createdDay == null ? addDays(today, -3650) : dateOnly(createdDay);
+  final floor =
+      createdDay == null ? addDays(today, -3650) : dateOnly(createdDay);
   var count = 0;
   var guard = 0;
   while (guard < 3660) {
@@ -167,9 +167,18 @@ IconData habitIconData(String key) {
 
 String legacyHabitIconKey(dynamic value) {
   const legacy = {
-    '💧': 'water', '📚': 'reading', '🏃': 'running', '🧘': 'yoga',
-    '💪': 'exercise', '🥗': 'nutrition', '😴': 'sleep', '✍️': 'writing',
-    '🎧': 'music', '🧹': 'cleaning', '💻': 'coding', '🙏': 'meditation',
+    '💧': 'water',
+    '📚': 'reading',
+    '🏃': 'running',
+    '🧘': 'yoga',
+    '💪': 'exercise',
+    '🥗': 'nutrition',
+    '😴': 'sleep',
+    '✍️': 'writing',
+    '🎧': 'music',
+    '🧹': 'cleaning',
+    '💻': 'coding',
+    '🙏': 'meditation',
     '✨': 'mindfulness',
   };
   final raw = value?.toString() ?? 'water';
@@ -253,7 +262,9 @@ class Habit {
   bool get isCount => type == 'count';
   bool get isTime => type == 'time';
   bool get isEveryDay => weekdays.isEmpty || weekdays.length == 7;
-  int get tapStep => isCount ? (step > 0 ? step : 1) : (isTime ? (target > 0 ? target : 1) : 1);
+  int get tapStep => isCount
+      ? (step > 0 ? step : 1)
+      : (isTime ? (target > 0 ? target : 1) : 1);
 
   bool isScheduledOn(DateTime d) => isEveryDay || weekdays.contains(d.weekday);
 
@@ -268,8 +279,19 @@ class Habit {
         weekdays.contains(DateTime.sunday)) {
       return 'Weekend';
     }
-    const names = {1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun'};
-    return weekdays.map((d) => names[d] ?? '').where((s) => s.isNotEmpty).join(', ');
+    const names = {
+      1: 'Mon',
+      2: 'Tue',
+      3: 'Wed',
+      4: 'Thu',
+      5: 'Fri',
+      6: 'Sat',
+      7: 'Sun'
+    };
+    return weekdays
+        .map((d) => names[d] ?? '')
+        .where((s) => s.isNotEmpty)
+        .join(', ');
   }
 
   String get targetSummary {
@@ -312,8 +334,10 @@ class Habit {
     final rawDays = j['weekdays'] is List
         ? (j['weekdays'] as List).whereType<int>().toList()
         : <int>[];
-    final rawRemMin = j['reminderMinutes'] is int ? j['reminderMinutes'] as int : null;
-    final safeRemMin = rawRemMin != null ? rawRemMin.clamp(0, 1439).toInt() : null;
+    final rawRemMin =
+        j['reminderMinutes'] is int ? j['reminderMinutes'] as int : null;
+    final safeRemMin =
+        rawRemMin != null ? rawRemMin.clamp(0, 1439).toInt() : null;
     return Habit(
       id: j['id'],
       name: j['name'],
@@ -338,13 +362,24 @@ enum HabitToggleResult { completed, undone, partial, unchanged, failed }
 class Store extends ChangeNotifier {
   List<Assignment> assignments = [];
   List<Habit> habits = [];
+  List<ClassSchedule> classSchedules = [];
   ThemeMode mode = ThemeMode.dark;
   Map<String, String> attendance = {};
   int thGreen = 85, thYellow = 75;
   List<Notif> inbox = [];
   List<Notif> plan = [];
-  Map<String, bool> nOn = {'habit': true, 'assignment': true, 'exam': true, 'attendance': true};
-  Map<String, int> nTime = {'habit': 1200, 'assignment': 540, 'exam': 480, 'attendance': 510};
+  Map<String, bool> nOn = {
+    'habit': true,
+    'assignment': true,
+    'exam': true,
+    'attendance': true
+  };
+  Map<String, int> nTime = {
+    'habit': 1200,
+    'assignment': 540,
+    'exam': 480,
+    'attendance': 510
+  };
   bool permAsked = false;
   List<QuickLink> links = [];
   bool quickLinksHorizontal = true;
@@ -382,7 +417,8 @@ class Store extends ChangeNotifier {
             .map((e) => Habit.fromJson(Map<String, dynamic>.from(e)))
             .toList();
       }
-      mode = _p!.getString('mode') == 'light' ? ThemeMode.light : ThemeMode.dark;
+      mode =
+          _p!.getString('mode') == 'light' ? ThemeMode.light : ThemeMode.dark;
       final att = _p!.getString('attendance');
       if (att != null) {
         attendance = Map<String, String>.from(jsonDecode(att) as Map);
@@ -402,9 +438,11 @@ class Store extends ChangeNotifier {
             .toList();
       }
       final no = _p!.getString('nOn');
-      if (no != null) nOn = {...nOn, ...Map<String, bool>.from(jsonDecode(no) as Map)};
+      if (no != null)
+        nOn = {...nOn, ...Map<String, bool>.from(jsonDecode(no) as Map)};
       final nt = _p!.getString('nTime');
-      if (nt != null) nTime = {...nTime, ...Map<String, int>.from(jsonDecode(nt) as Map)};
+      if (nt != null)
+        nTime = {...nTime, ...Map<String, int>.from(jsonDecode(nt) as Map)};
       permAsked = _p!.getBool('permAsked') ?? false;
       for (final h in habits) {
         h.created ??= dayKey(DateTime.now());
@@ -469,12 +507,26 @@ class Store extends ChangeNotifier {
         pomoBreaks = m['breaks'] ?? 0;
         pomoFocusSec = m['focusSec'] ?? 0;
       }
+      final savedClasses = _p!.getString('classSchedules');
+      if (savedClasses != null) {
+        try {
+          classSchedules = (jsonDecode(savedClasses) as List)
+              .map((item) => ClassSchedule.fromJson(
+                  Map<String, dynamic>.from(item as Map)))
+              .toList();
+        } catch (_) {
+          // Keep the rest of the user's saved data available if this new key
+          // is malformed or from a future version.
+          classSchedules = [];
+        }
+      }
       rollPomoDay();
     } catch (_) {}
   }
 
   void _save() {
-    _p?.setString('assignments', jsonEncode(assignments.map((e) => e.toJson()).toList()));
+    _p?.setString(
+        'assignments', jsonEncode(assignments.map((e) => e.toJson()).toList()));
     _p?.setString('habits', jsonEncode(habits.map((e) => e.toJson()).toList()));
     _p?.setString('mode', mode == ThemeMode.light ? 'light' : 'dark');
     _p?.setString('attendance', jsonEncode(attendance));
@@ -494,7 +546,9 @@ class Store extends ChangeNotifier {
 
   List<Assignment> get upcoming {
     final t = dateOnly(DateTime.now());
-    return sorted.where((a) => !a.done && !dateOnly(a.date).isBefore(t)).toList();
+    return sorted
+        .where((a) => !a.done && !dateOnly(a.date).isBefore(t))
+        .toList();
   }
 
   void setAttendance(DateTime d, String? status) {
@@ -557,6 +611,12 @@ class Store extends ChangeNotifier {
     _save();
   }
 
+  void setMode(ThemeMode value) {
+    if (mode == value) return;
+    mode = value;
+    _save();
+  }
+
   void addAssignment(Assignment a) {
     assignments.add(a);
     _save();
@@ -567,6 +627,34 @@ class Store extends ChangeNotifier {
   void deleteAssignment(String id) {
     assignments.removeWhere((a) => a.id == id);
     _save();
+  }
+
+  List<ClassSchedule> classesFor(DateTime localDate) =>
+      classesForDate(classSchedules, localDate);
+
+  void addClassSchedule(ClassSchedule schedule) {
+    classSchedules.add(schedule);
+    _saveClassSchedules();
+  }
+
+  void updateClassSchedule(ClassSchedule schedule) {
+    final index = classSchedules.indexWhere((item) => item.id == schedule.id);
+    if (index < 0) return;
+    classSchedules[index] = schedule;
+    _saveClassSchedules();
+  }
+
+  void deleteClassSchedule(String id) {
+    classSchedules.removeWhere((item) => item.id == id);
+    _saveClassSchedules();
+  }
+
+  void _saveClassSchedules() {
+    _p?.setString(
+      'classSchedules',
+      jsonEncode(classSchedules.map((item) => item.toJson()).toList()),
+    );
+    notifyListeners();
   }
 
   void addHabit(Habit h) {
@@ -790,7 +878,8 @@ class Store extends ChangeNotifier {
     if (next.length == habits.length) return true;
     try {
       final saved = _p == null ||
-          await _p!.setString('habits', jsonEncode(next.map((h) => h.toJson()).toList()));
+          await _p!.setString(
+              'habits', jsonEncode(next.map((h) => h.toJson()).toList()));
       if (!saved) return false;
     } catch (_) {
       return false;
@@ -856,7 +945,10 @@ class Store extends ChangeNotifier {
   void setHabitDay(Habit habit, DateTime day, bool completed) {
     Habit? current;
     for (final item in habits) {
-      if (item.id == habit.id) { current = item; break; }
+      if (item.id == habit.id) {
+        current = item;
+        break;
+      }
     }
     if (current == null) return;
     final key = dayKey(day);
@@ -914,7 +1006,8 @@ ThemeData buildTheme(Brightness b) => ThemeData(
         for (final p in TargetPlatform.values) p: const _DriftTransitions(),
       }),
       colorScheme: ColorScheme.fromSeed(seedColor: kAccent, brightness: b),
-      dialogBackgroundColor: b == Brightness.dark ? const Color(0xFF1B1636) : Colors.white,
+      dialogBackgroundColor:
+          b == Brightness.dark ? const Color(0xFF1B1636) : Colors.white,
     );
 
 class StudyFlowApp extends StatelessWidget {
@@ -971,16 +1064,21 @@ class _GlassState extends State<Glass> {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
           child: AnimatedContainer(
-            duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
+            duration:
+                reduce ? Duration.zero : const Duration(milliseconds: 220),
             padding: widget.padding,
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Colors.white.withOpacity(o), Colors.white.withOpacity(o * 0.45)],
+                colors: [
+                  Colors.white.withOpacity(o),
+                  Colors.white.withOpacity(o * 0.45)
+                ],
               ),
               borderRadius: r,
-              border: Border.all(color: Colors.white.withOpacity(d ? 0.16 : 0.85)),
+              border:
+                  Border.all(color: Colors.white.withOpacity(d ? 0.16 : 0.85)),
             ),
             child: widget.child,
           ),
@@ -1033,14 +1131,33 @@ class Background extends StatelessWidget {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: d
-                ? const [Color(0xFF0A0A18), Color(0xFF15102E), Color(0xFF0B1426)]
-                : const [Color(0xFFEDE9FE), Color(0xFFE0ECFF), Color(0xFFFCE7F3)],
+                ? const [
+                    Color(0xFF0A0A18),
+                    Color(0xFF15102E),
+                    Color(0xFF0B1426)
+                  ]
+                : const [
+                    Color(0xFFEDE9FE),
+                    Color(0xFFE0ECFF),
+                    Color(0xFFFCE7F3)
+                  ],
           ),
         ),
       ),
-      Positioned(top: -90, left: -80, child: Orb(kAccent.withOpacity(d ? 0.55 : 0.40), 320)),
-      Positioned(top: 260, right: -140, child: Orb(const Color(0xFF22D3EE).withOpacity(d ? 0.35 : 0.30), 360)),
-      Positioned(bottom: -120, left: -60, child: Orb(const Color(0xFFEC4899).withOpacity(d ? 0.35 : 0.28), 340)),
+      Positioned(
+          top: -90,
+          left: -80,
+          child: Orb(kAccent.withOpacity(d ? 0.55 : 0.40), 320)),
+      Positioned(
+          top: 260,
+          right: -140,
+          child:
+              Orb(const Color(0xFF22D3EE).withOpacity(d ? 0.35 : 0.30), 360)),
+      Positioned(
+          bottom: -120,
+          left: -60,
+          child:
+              Orb(const Color(0xFFEC4899).withOpacity(d ? 0.35 : 0.28), 340)),
     ]);
   }
 }
@@ -1062,33 +1179,55 @@ class GlassIconBtn extends StatelessWidget {
 class PageHeader extends StatelessWidget {
   final String title, subtitle;
   final Widget? action;
-  const PageHeader({super.key, required this.title, required this.subtitle, this.action});
+  final Widget? trailingAction;
+  const PageHeader(
+      {super.key,
+      required this.title,
+      required this.subtitle,
+      this.action,
+      this.trailingAction});
   @override
   Widget build(BuildContext context) {
     final on = onSurf(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
-      child: Row(children: [
-        Expanded(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: on)),
-              const SizedBox(height: 2),
-              Text(subtitle, style: TextStyle(fontSize: 13.5, color: on.withOpacity(0.6))),
-            ]),
-          ),
-        ),
-        const SizedBox(width: 8),
-        if (action != null) ...[action!, const SizedBox(width: 8)],
-        const NotificationBell(),
-        const SizedBox(width: 8),
-        GlassIconBtn(
-          isDark(context) ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-          store.toggleMode,
-        ),
-      ]),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final heading =
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 28, fontWeight: FontWeight.w800, color: on)),
+          const SizedBox(height: 2),
+          Text(subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13.5, color: on.withOpacity(0.6))),
+        ]);
+        final actions = Row(mainAxisSize: MainAxisSize.min, children: [
+          if (action != null) ...[action!, const SizedBox(width: 8)],
+          const NotificationBell(),
+          if (trailingAction != null) ...[
+            const SizedBox(width: 8),
+            trailingAction!
+          ],
+        ]);
+        if (constraints.maxWidth < 520) {
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                heading,
+                const SizedBox(height: 12),
+                Align(alignment: Alignment.centerRight, child: actions),
+              ]);
+        }
+        return Row(children: [
+          Expanded(child: heading),
+          const SizedBox(width: 12),
+          actions,
+        ]);
+      }),
     );
   }
 }
@@ -1104,7 +1243,9 @@ class SectionTitle extends StatelessWidget {
           Expanded(
             child: Text(text,
                 style: TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.w700, color: onSurf(context))),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: onSurf(context))),
           ),
           if (trailing != null) trailing!,
         ]),
@@ -1146,7 +1287,8 @@ class Pill extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(text,
-            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: color)),
+            style: TextStyle(
+                fontSize: 11.5, fontWeight: FontWeight.w700, color: color)),
       );
 }
 
@@ -1157,8 +1299,12 @@ Future<bool> confirmDelete(BuildContext c, String what) async {
       title: const Text('Delete?'),
       content: Text('Delete "$what"? This cannot be undone.'),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(x, false), child: const Text('Cancel')),
-        TextButton(onPressed: () => Navigator.pop(x, true), child: const Text('Delete')),
+        TextButton(
+            onPressed: () => Navigator.pop(x, false),
+            child: const Text('Cancel')),
+        TextButton(
+            onPressed: () => Navigator.pop(x, true),
+            child: const Text('Delete')),
       ],
     ),
   );
@@ -1166,11 +1312,13 @@ Future<bool> confirmDelete(BuildContext c, String what) async {
 }
 
 Future<bool> confirmAndDeleteHabit(BuildContext context, Habit habit) async {
-  if (!await confirmDelete(context, habit.name) || !context.mounted) return false;
+  if (!await confirmDelete(context, habit.name) || !context.mounted)
+    return false;
   final deleted = await store.deleteHabit(habit.id);
   if (!deleted && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Could not delete this habit. Please try again.')),
+      const SnackBar(
+          content: Text('Could not delete this habit. Please try again.')),
     );
   }
   return deleted;
@@ -1195,7 +1343,12 @@ class Shell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final d = isDark(context);
-    const pages = [DashboardPage(), AssignmentsPage(), CalendarPage(), AttendancePage()];
+    const pages = [
+      DashboardPage(),
+      AssignmentsPage(),
+      CalendarPage(),
+      AttendancePage()
+    ];
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (d ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
           .copyWith(statusBarColor: Colors.transparent),
@@ -1257,7 +1410,8 @@ class NavBar extends StatelessWidget {
                 onTap(i);
               },
               child: AnimatedContainer(
-                duration: reduce ? Duration.zero : const Duration(milliseconds: 210),
+                duration:
+                    reduce ? Duration.zero : const Duration(milliseconds: 210),
                 curve: Curves.easeOutCubic,
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: BoxDecoration(
@@ -1267,9 +1421,12 @@ class NavBar extends StatelessWidget {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   AnimatedScale(
                     scale: sel ? 1.08 : 1,
-                    duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
+                    duration: reduce
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
                     curve: Curves.easeOutCubic,
-                    child: Icon(icons[i], color: sel ? kAccent : on.withOpacity(0.55)),
+                    child: Icon(icons[i],
+                        color: sel ? kAccent : on.withOpacity(0.55)),
                   ),
                   const SizedBox(height: 2),
                   Text(labels[i],
@@ -1300,11 +1457,15 @@ class StatCard extends StatelessWidget {
         onTap: onTap,
         child: SizedBox(
           width: double.infinity,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(value, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: color)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(value,
+                style: TextStyle(
+                    fontSize: 26, fontWeight: FontWeight.w800, color: color)),
             const SizedBox(height: 2),
             Text(label,
-                style: TextStyle(fontSize: 12, color: onSurf(context).withOpacity(0.65))),
+                style: TextStyle(
+                    fontSize: 12, color: onSurf(context).withOpacity(0.65))),
           ]),
         ),
       );
@@ -1327,14 +1488,14 @@ class DashboardPage extends StatelessWidget {
             PageHeader(
               title: 'Dashboard',
               subtitle: DateFormat('EEEE, d MMMM').format(today),
-              action: Row(mainAxisSize: MainAxisSize.min, children: [
-                GlassIconBtn(Icons.settings_rounded, () => showHapticSettings(c)),
-                const SizedBox(width: 8),
-                GlassIconBtn(
-                  Icons.grid_view_rounded,
-                  () => openScreen(c, const ToolsHubPage()),
-                ),
-              ]),
+              action: GlassIconBtn(
+                Icons.grid_view_rounded,
+                () => openScreen(c, const ToolsHubPage()),
+              ),
+              trailingAction: GlassIconBtn(
+                Icons.settings_rounded,
+                () => openScreen(c, const SettingsPage()),
+              ),
             ),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 20),
@@ -1370,11 +1531,18 @@ class DashboardPage extends StatelessWidget {
               ]),
             ),
             const SizedBox(height: 14),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 20),
+              child: TodayClassesCard(),
+            ),
+            const SizedBox(height: 8),
             const SectionTitle('Coming up'),
             if (up.isEmpty)
-              const EmptyCard(Icons.coffee_rounded, 'Nothing due. Enjoy the free time!')
+              const EmptyCard(
+                  Icons.coffee_rounded, 'Nothing due. Enjoy the free time!')
             else
-              ...up.take(3).map((a) => AssignmentTile(key: ValueKey('asg_${a.id}'), a: a)),
+              ...up.take(3).map(
+                  (a) => AssignmentTile(key: ValueKey('asg_${a.id}'), a: a)),
           ],
         );
       },
@@ -1382,52 +1550,367 @@ class DashboardPage extends StatelessWidget {
   }
 }
 
-Future<void> showHapticSettings(BuildContext context) {
-  return showModalBottomSheet(
-    context: context,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) => ListenableBuilder(
-      listenable: store,
-      builder: (c, _) {
-        final on = onSurf(c);
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: Glass(
-            radius: 30,
-            opacity: isDark(c) ? 0.18 : 0.9,
-            padding: const EdgeInsets.all(22),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
+Color classPriorityColor(ClassPriority priority) => switch (priority) {
+      ClassPriority.high => const Color(0xFFEF4444),
+      ClassPriority.medium => const Color(0xFFEAB308),
+      ClassPriority.low => const Color(0xFF9CA3AF),
+    };
+
+String classPriorityLabel(ClassPriority priority) => switch (priority) {
+      ClassPriority.high => 'High priority',
+      ClassPriority.medium => 'Medium priority',
+      ClassPriority.low => 'Low priority',
+    };
+
+String classTimeLabel(int minutes) {
+  final time = DateTime(2000, 1, 1, minutes ~/ 60, minutes % 60);
+  return DateFormat('hh:mm a').format(time);
+}
+
+class TodayClassesCard extends StatefulWidget {
+  const TodayClassesCard({super.key});
+
+  @override
+  State<TodayClassesCard> createState() => _TodayClassesCardState();
+}
+
+class _TodayClassesCardState extends State<TodayClassesCard>
+    with WidgetsBindingObserver {
+  Timer? _midnightTimer;
+  DateTime _today = dateOnly(DateTime.now());
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleMidnightRefresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnightTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshDate();
+  }
+
+  void _scheduleMidnightRefresh() {
+    _midnightTimer?.cancel();
+    final now = DateTime.now();
+    final nextMidnight = DateTime(now.year, now.month, now.day + 1);
+    _midnightTimer = Timer(nextMidnight.difference(now), _refreshDate);
+  }
+
+  void _refreshDate() {
+    if (!mounted) return;
+    setState(() => _today = dateOnly(DateTime.now()));
+    _scheduleMidnightRefresh();
+  }
+
+  void _openManager(BuildContext context) =>
+      openScreen(context, const ClassesManagerPage());
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final on = onSurf(context);
+          final classes = store.classesFor(_today);
+          final shown = classes.take(3).toList();
+          return Glass(
+            padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
+            radius: 22,
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Today\'s Classes',
+                            style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w800,
+                                color: on)),
+                        const SizedBox(height: 1),
+                        Text(DateFormat('EEEE, d MMMM').format(_today),
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: on.withValues(alpha: 0.58))),
+                      ]),
+                ),
+                if (classes.isNotEmpty)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: kAccent.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                        '${classes.length} ${classes.length == 1 ? 'class' : 'classes'}',
+                        style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: on)),
+                  ),
+              ]),
+              const SizedBox(height: 10),
+              if (shown.isEmpty)
+                Text('No classes scheduled for today.',
+                    style: TextStyle(
+                        fontSize: 13, color: on.withValues(alpha: 0.68)))
+              else ...[
+                for (final item in shown) ...[
+                  _TodayClassRow(schedule: item),
+                  if (item != shown.last) const SizedBox(height: 6),
+                ],
+                if (classes.length > shown.length) ...[
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => _openManager(context),
+                      child: Text('View ${classes.length - shown.length} more'),
+                    ),
+                  ),
+                ],
+              ],
               Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Settings',
-                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: on),
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () => _openManager(context),
+                  icon: const Icon(Icons.edit_calendar_rounded, size: 15),
+                  label: const Text('Manage Classes'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    textStyle: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
                 ),
               ),
-              const SizedBox(height: 14),
-              Row(children: [
-                const Icon(Icons.vibration_rounded, color: kAccent),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Haptic feedback',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: on)),
-                    Text('Use subtle vibration for actions',
-                        style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6))),
-                  ]),
-                ),
-                Switch(
-                  value: store.hapticFeedbackEnabled,
-                  activeTrackColor: kAccent,
-                  onChanged: store.setHapticFeedbackEnabled,
-                ),
-              ]),
             ]),
+          );
+        },
+      );
+}
+
+class _TodayClassRow extends StatelessWidget {
+  final ClassSchedule schedule;
+  const _TodayClassRow({required this.schedule});
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: on.withValues(alpha: isDark(context) ? 0.055 : 0.045),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(children: [
+        Container(
+          width: 4,
+          height: 36,
+          decoration: BoxDecoration(
+            color: classPriorityColor(schedule.priority),
+            borderRadius: BorderRadius.circular(4),
           ),
-        );
-      },
-    ),
-  );
+        ),
+        const SizedBox(width: 9),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(schedule.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 13.5, fontWeight: FontWeight.w700, color: on)),
+            const SizedBox(height: 2),
+            Text(
+                '${schedule.classroom}  ·  ${classTimeLabel(schedule.startMinutes)} – ${classTimeLabel(schedule.endMinutes)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 11.5, color: on.withValues(alpha: 0.65))),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class SettingsPage extends StatefulWidget {
+  final bool showAssignmentsFirst;
+  const SettingsPage({super.key, this.showAssignmentsFirst = false});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  final _assignmentsKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.showAssignmentsFirst) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = _assignmentsKey.currentContext;
+        if (target != null) {
+          Scrollable.ensureVisible(target,
+              alignment: 0.08, duration: const Duration(milliseconds: 260));
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final on = onSurf(context);
+          return screenFrame(
+            context,
+            Column(children: [
+              const SubHeader(
+                  title: 'Settings', subtitle: 'Make StudyFlow work for you'),
+              Expanded(
+                child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+                    children: [
+                      _SettingsGroup(
+                        title: 'Appearance',
+                        icon: Icons.palette_outlined,
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Choose your theme',
+                                  style: TextStyle(
+                                      fontSize: 14,
+                                      color: on.withValues(alpha: 0.68))),
+                              const SizedBox(height: 12),
+                              Wrap(spacing: 10, children: [
+                                ChoiceChip(
+                                  avatar: const Icon(Icons.light_mode_rounded,
+                                      size: 18),
+                                  label: const Text('Light mode'),
+                                  selected: store.mode == ThemeMode.light,
+                                  selectedColor: kAccent.withValues(alpha: 0.3),
+                                  onSelected: (_) =>
+                                      store.setMode(ThemeMode.light),
+                                ),
+                                ChoiceChip(
+                                  avatar: const Icon(Icons.dark_mode_rounded,
+                                      size: 18),
+                                  label: const Text('Dark mode'),
+                                  selected: store.mode == ThemeMode.dark,
+                                  selectedColor: kAccent.withValues(alpha: 0.3),
+                                  onSelected: (_) =>
+                                      store.setMode(ThemeMode.dark),
+                                ),
+                              ]),
+                            ]),
+                      ),
+                      const SizedBox(height: 14),
+                      _SettingsGroup(
+                        title: 'Haptics',
+                        icon: Icons.vibration_rounded,
+                        child: _SettingsSwitchRow(
+                          icon: Icons.vibration_rounded,
+                          title: 'Haptic feedback',
+                          description: 'Use subtle vibration for actions',
+                          value: store.hapticFeedbackEnabled,
+                          onChanged: store.setHapticFeedbackEnabled,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _SettingsGroup(
+                        key: _assignmentsKey,
+                        title: 'Assignments',
+                        icon: Icons.assignment_outlined,
+                        child: _SettingsSwitchRow(
+                          icon: Icons.swipe_rounded,
+                          title: 'Swipe actions',
+                          description:
+                              'Swipe right to mark done, swipe left to delete.',
+                          value: store.swipeActions,
+                          onChanged: (_) => store.toggleSwipe(),
+                        ),
+                      ),
+                    ]),
+              ),
+            ]),
+          );
+        },
+      );
+}
+
+class _SettingsGroup extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final Widget child;
+  const _SettingsGroup(
+      {super.key,
+      required this.title,
+      required this.icon,
+      required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(2, 0, 2, 9),
+        child: Row(children: [
+          Icon(icon, size: 19, color: kAccent),
+          const SizedBox(width: 8),
+          Text(title,
+              style: TextStyle(
+                  fontSize: 17, fontWeight: FontWeight.w700, color: on)),
+        ]),
+      ),
+      Glass(radius: 22, padding: const EdgeInsets.all(16), child: child),
+    ]);
+  }
+}
+
+class _SettingsSwitchRow extends StatelessWidget {
+  final IconData icon;
+  final String title, description;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  const _SettingsSwitchRow(
+      {required this.icon,
+      required this.title,
+      required this.description,
+      required this.value,
+      required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    return Row(children: [
+      Icon(icon, color: kAccent),
+      const SizedBox(width: 12),
+      Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title,
+            style: TextStyle(
+                fontSize: 15, fontWeight: FontWeight.w700, color: on)),
+        const SizedBox(height: 2),
+        Text(description,
+            style: TextStyle(fontSize: 12.5, color: on.withValues(alpha: 0.6))),
+      ])),
+      Switch(value: value, activeTrackColor: kAccent, onChanged: onChanged),
+    ]);
+  }
 }
 
 class HabitCompletionButton extends StatelessWidget {
@@ -1446,7 +1929,9 @@ class HabitCompletionButton extends StatelessWidget {
           final reduce = MediaQuery.disableAnimationsOf(context);
           return Semantics(
             button: true,
-            label: done ? 'Mark ${habit.name} incomplete' : 'Complete ${habit.name}',
+            label: done
+                ? 'Mark ${habit.name} incomplete'
+                : 'Complete ${habit.name}',
             child: Material(
               color: Colors.transparent,
               shape: const CircleBorder(),
@@ -1459,11 +1944,13 @@ class HabitCompletionButton extends StatelessWidget {
                     lightHaptic();
                   } else if (result == HabitToggleResult.partial ||
                       result == HabitToggleResult.undone) {
-                      selectionHaptic();
+                    selectionHaptic();
                   }
                 },
                 child: AnimatedContainer(
-                  duration: reduce ? Duration.zero : const Duration(milliseconds: 180),
+                  duration: reduce
+                      ? Duration.zero
+                      : const Duration(milliseconds: 180),
                   curve: Curves.easeOutCubic,
                   width: size,
                   height: size,
@@ -1472,7 +1959,9 @@ class HabitCompletionButton extends StatelessWidget {
                     shape: BoxShape.circle,
                     color: done
                         ? kHabit
-                        : (partial ? const Color(0xFF3A3114) : const Color(0xFF123B2A)),
+                        : (partial
+                            ? const Color(0xFF3A3114)
+                            : const Color(0xFF123B2A)),
                     border: Border.all(
                       color: done
                           ? kHabit
@@ -1481,18 +1970,23 @@ class HabitCompletionButton extends StatelessWidget {
                     ),
                   ),
                   child: AnimatedSwitcher(
-                    duration: reduce ? Duration.zero : const Duration(milliseconds: 160),
+                    duration: reduce
+                        ? Duration.zero
+                        : const Duration(milliseconds: 160),
                     transitionBuilder: (child, animation) => ScaleTransition(
                       scale: animation,
                       child: FadeTransition(opacity: animation, child: child),
                     ),
                     child: done
                         ? Icon(Icons.check_rounded,
-                            key: const ValueKey('done'), size: size * 0.52, color: Colors.white)
+                            key: const ValueKey('done'),
+                            size: size * 0.52,
+                            color: Colors.white)
                         : Icon(Icons.add_rounded,
                             key: const ValueKey('add'),
                             size: size * 0.58,
-                            color: partial ? kPartial : const Color(0xFF8CF0B1)),
+                            color:
+                                partial ? kPartial : const Color(0xFF8CF0B1)),
                   ),
                 ),
               ),
@@ -1506,19 +2000,22 @@ class _HabitStreakLine extends StatelessWidget {
   final int value;
   final Color color;
   final double fontSize;
-  const _HabitStreakLine({required this.value, required this.color, required this.fontSize});
+  const _HabitStreakLine(
+      {required this.value, required this.color, required this.fontSize});
 
   @override
   Widget build(BuildContext context) => Row(children: [
-    Icon(Icons.local_fire_department_rounded, size: 14, color: value > 0 ? kWarn : color.withOpacity(0.65)),
-    const SizedBox(width: 3),
-    Expanded(child: Text(
-      value > 0 ? '$value day streak' : 'Start your streak today',
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: fontSize, color: color),
-    )),
-  ]);
+        Icon(Icons.local_fire_department_rounded,
+            size: 14, color: value > 0 ? kWarn : color.withOpacity(0.65)),
+        const SizedBox(width: 3),
+        Expanded(
+            child: Text(
+          value > 0 ? '$value day streak' : 'Start your streak today',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: fontSize, color: color),
+        )),
+      ]);
 }
 
 class HabitTile extends StatelessWidget {
@@ -1545,40 +2042,49 @@ class HabitTile extends StatelessWidget {
             padding: const EdgeInsets.all(14),
             onTap: () => openHabitDetailPage(context, h),
             child: Row(children: [
-            Container(
-              width: 50, height: 50, alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: kHabit.withOpacity(0.18),
-                borderRadius: BorderRadius.circular(16),
+              Container(
+                width: 50,
+                height: 50,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: kHabit.withOpacity(0.18),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Icon(habitIconData(h.iconKey), size: 24, color: kHabit),
               ),
-              child: Icon(habitIconData(h.iconKey), size: 24, color: kHabit),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(h.name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: on)),
-                  if (meta.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      meta.join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11.5, color: on.withOpacity(0.56)),
-                    ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(h.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: on)),
+                    if (meta.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        meta.join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 11.5, color: on.withOpacity(0.56)),
+                      ),
+                    ],
+                    const SizedBox(height: 6),
+                    HabitProgressBar(habit: h),
+                    const SizedBox(height: 6),
+                    _HabitStreakLine(
+                        value: s, color: on.withOpacity(0.6), fontSize: 11.5),
                   ],
-                  const SizedBox(height: 6),
-                  HabitProgressBar(habit: h),
-                  const SizedBox(height: 6),
-                  _HabitStreakLine(value: s, color: on.withOpacity(0.6), fontSize: 11.5),
-                ],
+                ),
               ),
-            ),
-            const SizedBox(width: 10),
-            HabitCompletionButton(habit: h, size: 40),
+              const SizedBox(width: 10),
+              HabitCompletionButton(habit: h, size: 40),
             ]),
           ),
         ),
@@ -1587,7 +2093,8 @@ class HabitTile extends StatelessWidget {
   }
 }
 
-Future<String?> showHabitIconPicker(BuildContext context, {required String selectedKey}) {
+Future<String?> showHabitIconPicker(BuildContext context,
+    {required String selectedKey}) {
   return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
@@ -1626,7 +2133,8 @@ class _HabitIconPickerSheetState extends State<_HabitIconPickerSheet> {
     final query = _search.text.trim().toLowerCase();
     final filteredGroups = <String, Map<String, IconData>>{};
     for (final group in habitIconGroups.entries) {
-      final matches = Map<String, IconData>.fromEntries(group.value.entries.where(
+      final matches =
+          Map<String, IconData>.fromEntries(group.value.entries.where(
         (e) =>
             query.isEmpty ||
             e.key.toLowerCase().contains(query) ||
@@ -1645,7 +2153,8 @@ class _HabitIconPickerSheetState extends State<_HabitIconPickerSheet> {
           Row(children: [
             Expanded(
               child: Text('Choose Icon',
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: on)),
+                  style: TextStyle(
+                      fontSize: 19, fontWeight: FontWeight.w800, color: on)),
             ),
             IconButton(
               tooltip: 'Close',
@@ -1674,71 +2183,79 @@ class _HabitIconPickerSheetState extends State<_HabitIconPickerSheet> {
           Flexible(
             child: SingleChildScrollView(
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                for (final group in filteredGroups.entries) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8, top: 4),
-                    child: Text(
-                      group.key,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                        color: on.withOpacity(0.7),
-                      ),
-                    ),
-                  ),
-                  Wrap(
-                    spacing: 9,
-                    runSpacing: 9,
-                    children: group.value.entries.map((entry) {
-                      final key = habitIconKey(entry.key);
-                      final selected = key == _selected;
-                      return Tooltip(
-                        message: entry.key,
-                        child: Semantics(
-                          button: true,
-                          selected: selected,
-                          label: entry.key,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () {
-                              selectionHaptic();
-                              Navigator.pop(context, key);
-                            },
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 140),
-                              width: 50,
-                              height: 50,
-                              decoration: BoxDecoration(
-                                color: selected ? kAccent.withOpacity(0.24) : on.withOpacity(0.07),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: selected ? kAccent : on.withOpacity(0.1),
-                                  width: selected ? 2 : 1,
-                                ),
-                              ),
-                              child: Icon(
-                                entry.value,
-                                size: 23,
-                                color: selected ? kAccent : on.withOpacity(0.84),
-                              ),
-                            ),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final group in filteredGroups.entries) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8, top: 4),
+                        child: Text(
+                          group.key,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: on.withOpacity(0.7),
                           ),
                         ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (filteredGroups.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 28),
-                    child: Center(
-                      child: Text('No matching icons',
-                          style: TextStyle(color: on.withOpacity(0.6))),
-                    ),
-                  ),
-              ]),
+                      ),
+                      Wrap(
+                        spacing: 9,
+                        runSpacing: 9,
+                        children: group.value.entries.map((entry) {
+                          final key = habitIconKey(entry.key);
+                          final selected = key == _selected;
+                          return Tooltip(
+                            message: entry.key,
+                            child: Semantics(
+                              button: true,
+                              selected: selected,
+                              label: entry.key,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () {
+                                  selectionHaptic();
+                                  Navigator.pop(context, key);
+                                },
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 140),
+                                  width: 50,
+                                  height: 50,
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? kAccent.withOpacity(0.24)
+                                        : on.withOpacity(0.07),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: selected
+                                          ? kAccent
+                                          : on.withOpacity(0.1),
+                                      width: selected ? 2 : 1,
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    entry.value,
+                                    size: 23,
+                                    color: selected
+                                        ? kAccent
+                                        : on.withOpacity(0.84),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (filteredGroups.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 28),
+                        child: Center(
+                          child: Text('No matching icons',
+                              style: TextStyle(color: on.withOpacity(0.6))),
+                        ),
+                      ),
+                  ]),
             ),
           ),
         ]),
@@ -1767,8 +2284,8 @@ class _WeekdaySelector extends StatelessWidget {
     final on = onSurf(context);
     final isWeekdays = selectedDays.length == 5 &&
         selectedDays.containsAll(const [1, 2, 3, 4, 5]);
-    final isWeekend = selectedDays.length == 2 &&
-        selectedDays.containsAll(const [6, 7]);
+    final isWeekend =
+        selectedDays.length == 2 && selectedDays.containsAll(const [6, 7]);
     final isAllDays = selectedDays.length == 7;
 
     Widget shortcut(String label, bool active, Set<int> target) => InkWell(
@@ -1826,7 +2343,8 @@ class _WeekdaySelector extends StatelessWidget {
                   height: chipSize,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: sel ? kAccent.withOpacity(0.26) : on.withOpacity(0.06),
+                    color:
+                        sel ? kAccent.withOpacity(0.26) : on.withOpacity(0.06),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: sel ? kAccent : on.withOpacity(0.1),
@@ -1900,21 +2418,23 @@ class _HabitFormSheetState extends State<_HabitFormSheet> {
     _isTarget = h != null && !h.isBinary;
     _targetMode = h != null && h.isTime ? 'time' : 'count';
 
-    final initCountTarget = (h != null && h.isCount && h.target > 0) ? h.target : 8;
+    final initCountTarget =
+        (h != null && h.isCount && h.target > 0) ? h.target : 8;
     final initCountStep = (h != null && h.isCount && h.step > 0) ? h.step : 1;
     final initUnit = h != null && h.isCount ? h.unit : '';
 
-    final initTimeSecs = (h != null && h.isTime && h.target > 0) ? h.target : 900;
+    final initTimeSecs =
+        (h != null && h.isTime && h.target > 0) ? h.target : 900;
     _countTargetCtl = TextEditingController(text: '$initCountTarget');
     _countStepCtl = TextEditingController(text: '$initCountStep');
     _countUnitCtl = TextEditingController(text: initUnit);
     _timeMinCtl = TextEditingController(text: '${initTimeSecs ~/ 60}');
-    _timeSecCtl = TextEditingController(text: (initTimeSecs % 60).toString().padLeft(2, '0'));
+    _timeSecCtl = TextEditingController(
+        text: (initTimeSecs % 60).toString().padLeft(2, '0'));
 
     _everyDay = h == null || h.isEveryDay;
-    _weekdays = h == null || h.isEveryDay
-        ? {1, 2, 3, 4, 5}
-        : Set<int>.from(h.weekdays);
+    _weekdays =
+        h == null || h.isEveryDay ? {1, 2, 3, 4, 5} : Set<int>.from(h.weekdays);
 
     _reminderEnabled = h?.reminderEnabled ?? false;
     final remMin = h?.reminderMinutes ?? store.nTime['habit'] ?? 480;
@@ -2017,9 +2537,12 @@ class _HabitFormSheetState extends State<_HabitFormSheet> {
         ? 1
         : (_targetMode == 'count' ? _parsedCountTarget! : _parsedTimeSeconds!);
     final step = (_isTarget && _targetMode == 'count') ? _parsedCountStep! : 1;
-    final unit = (_isTarget && _targetMode == 'count') ? _countUnitCtl.text.trim() : '';
+    final unit =
+        (_isTarget && _targetMode == 'count') ? _countUnitCtl.text.trim() : '';
     final weekdays = _everyDay ? <int>[] : (_weekdays.toList()..sort());
-    final remMinutes = _reminderEnabled ? _reminderTime.hour * 60 + _reminderTime.minute : null;
+    final remMinutes = _reminderEnabled
+        ? _reminderTime.hour * 60 + _reminderTime.minute
+        : null;
 
     final existing = widget.habit;
     if (existing == null) {
@@ -2090,16 +2613,20 @@ class _HabitFormSheetState extends State<_HabitFormSheet> {
               duration: const Duration(milliseconds: 140),
               padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
               decoration: BoxDecoration(
-                color: selected ? kAccent.withOpacity(0.24) : on.withOpacity(0.06),
+                color:
+                    selected ? kAccent.withOpacity(0.24) : on.withOpacity(0.06),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: selected ? kAccent : on.withOpacity(0.1),
                   width: selected ? 1.5 : 1,
                 ),
               ),
-              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              child:
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 16, color: selected ? kAccent : on.withOpacity(0.7)),
+                  Icon(icon,
+                      size: 16,
+                      color: selected ? kAccent : on.withOpacity(0.7)),
                   const SizedBox(width: 6),
                 ],
                 Flexible(
@@ -2125,333 +2652,393 @@ class _HabitFormSheetState extends State<_HabitFormSheet> {
         radius: 28,
         opacity: isDark(context) ? 0.2 : 0.94,
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 18),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-              child: Text(isEdit ? 'Edit habit' : 'New habit',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: on)),
-            ),
-            IconButton(
-              tooltip: 'Close',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => Navigator.pop(context),
-              icon: Icon(Icons.close_rounded, color: on.withOpacity(0.72)),
-            ),
-          ]),
-          const SizedBox(height: 10),
-          Flexible(
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                TextField(
-                  controller: _nameCtl,
-                  textCapitalization: TextCapitalization.sentences,
-                  onChanged: (_) => setState(() {}),
-                  decoration: deco(context, 'Habit name (e.g. Drink water)').copyWith(isDense: true),
+        child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Expanded(
+                  child: Text(isEdit ? 'Edit habit' : 'New habit',
+                      style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: on)),
                 ),
-                const SizedBox(height: 10),
-                InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: _pickIcon,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: on.withOpacity(0.06),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: on.withOpacity(0.09)),
-                    ),
-                    child: Row(children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: kHabit.withOpacity(0.18),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(habitIconData(_iconKey), color: kHabit, size: 21),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('Choose Icon',
-                              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: on)),
-                          Text(habitIconLabel(_iconKey),
-                              style: TextStyle(fontSize: 11.5, color: on.withOpacity(0.6))),
-                        ]),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: kAccent.withOpacity(0.18),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Text('Choose',
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kAccent)),
-                      ),
-                    ]),
-                  ),
+                IconButton(
+                  tooltip: 'Close',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => Navigator.pop(context),
+                  icon: Icon(Icons.close_rounded, color: on.withOpacity(0.72)),
                 ),
-                const SizedBox(height: 12),
-                Text('Tracking type',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: on.withOpacity(0.72))),
-                const SizedBox(height: 6),
-                Row(children: [
-                  chipBtn(
-                    label: 'Binary',
-                    icon: Icons.check_circle_outline_rounded,
-                    selected: !_isTarget,
-                    onTap: () => setState(() => _isTarget = false),
-                  ),
-                  const SizedBox(width: 8),
-                  chipBtn(
-                    label: 'Target',
-                    icon: Icons.track_changes_rounded,
-                    selected: _isTarget,
-                    onTap: () => setState(() => _isTarget = true),
-                  ),
-                ]),
-                if (_isTarget) ...[
-                  const SizedBox(height: 10),
-                  Row(children: [
-                    chipBtn(
-                      label: 'Count',
-                      icon: Icons.plus_one_rounded,
-                      selected: _targetMode == 'count',
-                      onTap: () => setState(() => _targetMode = 'count'),
-                    ),
-                    const SizedBox(width: 8),
-                    chipBtn(
-                      label: 'Time',
-                      icon: Icons.timer_outlined,
-                      selected: _targetMode == 'time',
-                      onTap: () => setState(() => _targetMode = 'time'),
-                    ),
-                  ]),
-                  const SizedBox(height: 10),
-                  if (_targetMode == 'count') ...[
-                    Row(children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _countTargetCtl,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(5),
-                          ],
-                          onChanged: (_) => setState(() {}),
-                          decoration: deco(context, 'Daily target').copyWith(
-                            isDense: true,
-                            errorText: _countTargetCtl.text.isNotEmpty && _parsedCountTarget == null
-                                ? 'Min 1'
-                                : null,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: _countStepCtl,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(4),
-                          ],
-                          onChanged: (_) => setState(() {}),
-                          decoration: deco(context, 'Per tap').copyWith(
-                            isDense: true,
-                            errorText: _countStepCtl.text.isNotEmpty && _parsedCountStep == null
-                                ? 'Min 1'
-                                : null,
-                          ),
-                        ),
-                      ),
-                    ]),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _countUnitCtl,
-                      onChanged: (_) => setState(() {}),
-                      decoration: deco(context, 'Unit (optional, e.g. pages, glasses, km)')
-                          .copyWith(isDense: true),
-                    ),
-                  ] else ...[
-                    Row(children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _timeMinCtl,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(3),
-                          ],
-                          onChanged: (_) => setState(() {}),
-                          decoration: deco(context, 'Minutes').copyWith(isDense: true),
-                        ),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 8),
-                        child: Text(':', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                      ),
-                      Expanded(
-                        child: TextField(
-                          controller: _timeSecCtl,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(2),
-                          ],
-                          onChanged: (_) => setState(() {}),
-                          decoration: deco(context, 'Seconds (0–59)').copyWith(isDense: true),
-                        ),
-                      ),
-                    ]),
-                    if (_parsedTimeSeconds == null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text('Enter a positive duration with seconds 0–59.',
-                            style: TextStyle(fontSize: 11.5, color: kBad)),
-                      ),
-                  ],
-                ],
-                const SizedBox(height: 12),
-                Text('Repeat',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: on.withOpacity(0.72))),
-                const SizedBox(height: 6),
-                Row(children: [
-                  chipBtn(
-                    label: 'Every day',
-                    selected: _everyDay,
-                    onTap: () => setState(() => _everyDay = true),
-                  ),
-                  const SizedBox(width: 8),
-                  chipBtn(
-                    label: 'Selected weekdays',
-                    selected: !_everyDay,
-                    onTap: () => setState(() {
-                      _everyDay = false;
-                      if (_weekdays.isEmpty) _weekdays = {1, 2, 3, 4, 5};
-                    }),
-                  ),
-                ]),
-                if (!_everyDay) ...[
-                  const SizedBox(height: 10),
-                  _WeekdaySelector(
-                    selectedDays: _weekdays,
-                    onChanged: (next) => setState(() => _weekdays = next),
-                  ),
-                  if (_weekdays.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text('Pick at least one day.',
-                          style: TextStyle(fontSize: 11.5, color: kBad)),
-                    ),
-                ],
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: on.withOpacity(0.05),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      Icon(
-                        _reminderEnabled
-                            ? Icons.notifications_active_rounded
-                            : Icons.notifications_none_rounded,
-                        size: 20,
-                        color: _reminderEnabled ? kAccent : on.withOpacity(0.6),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text('Daily reminder',
-                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: on)),
-                      ),
-                      if (_reminderEnabled)
-                        InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: _pickReminderTime,
-                          child: Container(
-                            margin: const EdgeInsets.only(right: 6),
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            decoration: BoxDecoration(
-                              color: kAccent.withOpacity(0.18),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Text(
-                              _reminderTime.format(context),
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: kAccent,
-                              ),
-                            ),
-                          ),
-                        ),
-                      Switch(
-                        value: _reminderEnabled,
-                        activeTrackColor: kAccent,
-                        onChanged: _toggleReminder,
-                      ),
-                    ]),
-                    if (_permissionDenied)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4, bottom: 6),
-                        child: Row(children: [
-                          const Expanded(
-                            child: Text(
-                              'Notifications are blocked. Allow them in Settings to schedule reminders.',
-                              style: TextStyle(fontSize: 11.5, color: kBad),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: openAppSettings,
-                            child: const Text('Settings'),
-                          ),
-                        ]),
-                      ),
-                  ]),
-                ),
-                const SizedBox(height: 6),
               ]),
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (isEdit) ...[
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: kBad,
-                  side: BorderSide(color: kBad.withOpacity(0.5)),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+              const SizedBox(height: 10),
+              Flexible(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TextField(
+                          controller: _nameCtl,
+                          textCapitalization: TextCapitalization.sentences,
+                          onChanged: (_) => setState(() {}),
+                          decoration:
+                              deco(context, 'Habit name (e.g. Drink water)')
+                                  .copyWith(isDense: true),
+                        ),
+                        const SizedBox(height: 10),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: _pickIcon,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: on.withOpacity(0.06),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: on.withOpacity(0.09)),
+                            ),
+                            child: Row(children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: kHabit.withOpacity(0.18),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(habitIconData(_iconKey),
+                                    color: kHabit, size: 21),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text('Choose Icon',
+                                          style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: on)),
+                                      Text(habitIconLabel(_iconKey),
+                                          style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: on.withOpacity(0.6))),
+                                    ]),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: kAccent.withOpacity(0.18),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Text('Choose',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: kAccent)),
+                              ),
+                            ]),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text('Tracking type',
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: on.withOpacity(0.72))),
+                        const SizedBox(height: 6),
+                        Row(children: [
+                          chipBtn(
+                            label: 'Binary',
+                            icon: Icons.check_circle_outline_rounded,
+                            selected: !_isTarget,
+                            onTap: () => setState(() => _isTarget = false),
+                          ),
+                          const SizedBox(width: 8),
+                          chipBtn(
+                            label: 'Target',
+                            icon: Icons.track_changes_rounded,
+                            selected: _isTarget,
+                            onTap: () => setState(() => _isTarget = true),
+                          ),
+                        ]),
+                        if (_isTarget) ...[
+                          const SizedBox(height: 10),
+                          Row(children: [
+                            chipBtn(
+                              label: 'Count',
+                              icon: Icons.plus_one_rounded,
+                              selected: _targetMode == 'count',
+                              onTap: () =>
+                                  setState(() => _targetMode = 'count'),
+                            ),
+                            const SizedBox(width: 8),
+                            chipBtn(
+                              label: 'Time',
+                              icon: Icons.timer_outlined,
+                              selected: _targetMode == 'time',
+                              onTap: () => setState(() => _targetMode = 'time'),
+                            ),
+                          ]),
+                          const SizedBox(height: 10),
+                          if (_targetMode == 'count') ...[
+                            Row(children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _countTargetCtl,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(5),
+                                  ],
+                                  onChanged: (_) => setState(() {}),
+                                  decoration:
+                                      deco(context, 'Daily target').copyWith(
+                                    isDense: true,
+                                    errorText:
+                                        _countTargetCtl.text.isNotEmpty &&
+                                                _parsedCountTarget == null
+                                            ? 'Min 1'
+                                            : null,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: TextField(
+                                  controller: _countStepCtl,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(4),
+                                  ],
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: deco(context, 'Per tap').copyWith(
+                                    isDense: true,
+                                    errorText: _countStepCtl.text.isNotEmpty &&
+                                            _parsedCountStep == null
+                                        ? 'Min 1'
+                                        : null,
+                                  ),
+                                ),
+                              ),
+                            ]),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: _countUnitCtl,
+                              onChanged: (_) => setState(() {}),
+                              decoration: deco(context,
+                                      'Unit (optional, e.g. pages, glasses, km)')
+                                  .copyWith(isDense: true),
+                            ),
+                          ] else ...[
+                            Row(children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _timeMinCtl,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(3),
+                                  ],
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: deco(context, 'Minutes')
+                                      .copyWith(isDense: true),
+                                ),
+                              ),
+                              const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 8),
+                                child: Text(':',
+                                    style: TextStyle(
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w800)),
+                              ),
+                              Expanded(
+                                child: TextField(
+                                  controller: _timeSecCtl,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.digitsOnly,
+                                    LengthLimitingTextInputFormatter(2),
+                                  ],
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: deco(context, 'Seconds (0–59)')
+                                      .copyWith(isDense: true),
+                                ),
+                              ),
+                            ]),
+                            if (_parsedTimeSeconds == null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                    'Enter a positive duration with seconds 0–59.',
+                                    style:
+                                        TextStyle(fontSize: 11.5, color: kBad)),
+                              ),
+                          ],
+                        ],
+                        const SizedBox(height: 12),
+                        Text('Repeat',
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: on.withOpacity(0.72))),
+                        const SizedBox(height: 6),
+                        Row(children: [
+                          chipBtn(
+                            label: 'Every day',
+                            selected: _everyDay,
+                            onTap: () => setState(() => _everyDay = true),
+                          ),
+                          const SizedBox(width: 8),
+                          chipBtn(
+                            label: 'Selected weekdays',
+                            selected: !_everyDay,
+                            onTap: () => setState(() {
+                              _everyDay = false;
+                              if (_weekdays.isEmpty)
+                                _weekdays = {1, 2, 3, 4, 5};
+                            }),
+                          ),
+                        ]),
+                        if (!_everyDay) ...[
+                          const SizedBox(height: 10),
+                          _WeekdaySelector(
+                            selectedDays: _weekdays,
+                            onChanged: (next) =>
+                                setState(() => _weekdays = next),
+                          ),
+                          if (_weekdays.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text('Pick at least one day.',
+                                  style:
+                                      TextStyle(fontSize: 11.5, color: kBad)),
+                            ),
+                        ],
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: on.withOpacity(0.05),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(children: [
+                                  Icon(
+                                    _reminderEnabled
+                                        ? Icons.notifications_active_rounded
+                                        : Icons.notifications_none_rounded,
+                                    size: 20,
+                                    color: _reminderEnabled
+                                        ? kAccent
+                                        : on.withOpacity(0.6),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text('Daily reminder',
+                                        style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: on)),
+                                  ),
+                                  if (_reminderEnabled)
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: _pickReminderTime,
+                                      child: Container(
+                                        margin: const EdgeInsets.only(right: 6),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 6),
+                                        decoration: BoxDecoration(
+                                          color: kAccent.withOpacity(0.18),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: Text(
+                                          _reminderTime.format(context),
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                            color: kAccent,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  Switch(
+                                    value: _reminderEnabled,
+                                    activeTrackColor: kAccent,
+                                    onChanged: _toggleReminder,
+                                  ),
+                                ]),
+                                if (_permissionDenied)
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                        top: 4, bottom: 6),
+                                    child: Row(children: [
+                                      const Expanded(
+                                        child: Text(
+                                          'Notifications are blocked. Allow them in Settings to schedule reminders.',
+                                          style: TextStyle(
+                                              fontSize: 11.5, color: kBad),
+                                        ),
+                                      ),
+                                      TextButton(
+                                        onPressed: openAppSettings,
+                                        child: const Text('Settings'),
+                                      ),
+                                    ]),
+                                  ),
+                              ]),
+                        ),
+                        const SizedBox(height: 6),
+                      ]),
                 ),
-                onPressed: _delete,
-                icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                label: const Text('Delete habit'),
               ),
-            ),
-            const SizedBox(height: 8),
-          ],
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: kAccent,
-                disabledBackgroundColor: on.withOpacity(0.14),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              onPressed: valid ? _save : null,
-              child: Text(
-                isEdit ? 'Save changes' : 'Add Habit',
-                style: TextStyle(
-                  fontSize: 15.5,
-                  fontWeight: FontWeight.w700,
-                  color: valid ? Colors.white : on.withOpacity(0.45),
+              const SizedBox(height: 12),
+              if (isEdit) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: kBad,
+                      side: BorderSide(color: kBad.withOpacity(0.5)),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    onPressed: _delete,
+                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                    label: const Text('Delete habit'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: kAccent,
+                    disabledBackgroundColor: on.withOpacity(0.14),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: valid ? _save : null,
+                  child: Text(
+                    isEdit ? 'Save changes' : 'Add Habit',
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      color: valid ? Colors.white : on.withOpacity(0.45),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ]),
+            ]),
       ),
     );
   }
@@ -2493,7 +3080,8 @@ class AssignmentTile extends StatelessWidget {
           color: kHabit.withOpacity(0.22),
           borderRadius: BorderRadius.circular(24),
         ),
-        child: Icon(a.done ? Icons.undo_rounded : Icons.check_rounded, color: kHabit),
+        child: Icon(a.done ? Icons.undo_rounded : Icons.check_rounded,
+            color: kHabit),
       ),
       secondaryBackground: Container(
         alignment: Alignment.centerRight,
@@ -2525,16 +3113,20 @@ class AssignmentTile extends StatelessWidget {
               color: c.withOpacity(0.18),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            child:
+                Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               Text(DateFormat('d').format(a.date),
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: c)),
+                  style: TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.w800, color: c)),
               Text(DateFormat('MMM').format(a.date).toUpperCase(),
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: c)),
+                  style: TextStyle(
+                      fontSize: 11, fontWeight: FontWeight.w700, color: c)),
             ]),
           ),
           const SizedBox(width: 14),
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               AnimatedDefaultTextStyle(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.easeOutCubic,
@@ -2556,7 +3148,8 @@ class AssignmentTile extends StatelessWidget {
               Row(children: [
                 Pill(a.type, c),
                 const SizedBox(width: 8),
-                Text(rel(a.date), style: TextStyle(fontSize: 12, color: on.withOpacity(0.6))),
+                Text(rel(a.date),
+                    style: TextStyle(fontSize: 12, color: on.withOpacity(0.6))),
               ]),
             ]),
           ),
@@ -2571,7 +3164,9 @@ class AssignmentTile extends StatelessWidget {
                   child: FadeTransition(opacity: anim, child: child),
                 ),
                 child: Icon(
-                  a.done ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                  a.done
+                      ? Icons.check_circle_rounded
+                      : Icons.radio_button_unchecked_rounded,
                   key: ValueKey(a.done),
                   color: a.done ? kHabit : on.withOpacity(0.5),
                 ),
@@ -2588,7 +3183,8 @@ class AssignmentTile extends StatelessWidget {
   }
 }
 
-Future<void> showAssignmentSheet(BuildContext context, {Assignment? a, DateTime? date}) {
+Future<void> showAssignmentSheet(BuildContext context,
+    {Assignment? a, DateTime? date}) {
   final title = TextEditingController(text: a?.title ?? '');
   final subject = TextEditingController(text: a?.subject ?? '');
   String type = a?.type ?? 'Assignment';
@@ -2606,85 +3202,102 @@ Future<void> showAssignmentSheet(BuildContext context, {Assignment? a, DateTime?
           padding: const EdgeInsets.all(22),
           child: SingleChildScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(a == null ? 'New entry' : 'Edit entry',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: onSurf(ctx))),
-              const SizedBox(height: 16),
-              TextField(controller: title, decoration: deco(ctx, 'Title (e.g. Maths Final)')),
-              const SizedBox(height: 12),
-              TextField(controller: subject, decoration: deco(ctx, 'Subject (optional)')),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'Assignment', label: Text('Assignment'), icon: Icon(Icons.edit_note_rounded)),
-                    ButtonSegment(value: 'Exam', label: Text('Exam'), icon: Icon(Icons.school_rounded)),
-                  ],
-                  selected: {type},
-                  onSelectionChanged: (s) => set(() => type = s.first),
-                ),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  ),
-                  icon: const Icon(Icons.event_rounded),
-                  label: Text(DateFormat('EEE, d MMM yyyy').format(d)),
-                  onPressed: () async {
-                    final p = await showDatePicker(
-                      context: ctx,
-                      initialDate: d,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2100),
-                    );
-                    if (p != null) set(() => d = p);
-                  },
-                ),
-              ),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: kAccent,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                  ),
-                  onPressed: () {
-                    if (title.text.trim().isEmpty) return;
-                    if (a == null) {
-                      store.addAssignment(Assignment(
-                        id: newId(),
-                        title: title.text.trim(),
-                        subject: subject.text.trim(),
-                        type: type,
-                        date: d,
-                      ));
-                    } else {
-                      a.title = title.text.trim();
-                      a.subject = subject.text.trim();
-                      a.type = type;
-                      a.date = d;
-                      store.updateAssignment(a);
-                    }
-                    Navigator.pop(ctx);
-                  },
-                  child: Text(
-                    a == null ? 'Add' : 'Save changes',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(a == null ? 'New entry' : 'Edit entry',
+                      style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: onSurf(ctx))),
+                  const SizedBox(height: 16),
+                  TextField(
+                      controller: title,
+                      decoration: deco(ctx, 'Title (e.g. Maths Final)')),
+                  const SizedBox(height: 12),
+                  TextField(
+                      controller: subject,
+                      decoration: deco(ctx, 'Subject (optional)')),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(
+                            value: 'Assignment',
+                            label: Text('Assignment'),
+                            icon: Icon(Icons.edit_note_rounded)),
+                        ButtonSegment(
+                            value: 'Exam',
+                            label: Text('Exam'),
+                            icon: Icon(Icons.school_rounded)),
+                      ],
+                      selected: {type},
+                      onSelectionChanged: (s) => set(() => type = s.first),
                     ),
                   ),
-                ),
-              ),
-            ]),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16)),
+                      ),
+                      icon: const Icon(Icons.event_rounded),
+                      label: Text(DateFormat('EEE, d MMM yyyy').format(d)),
+                      onPressed: () async {
+                        final p = await showDatePicker(
+                          context: ctx,
+                          initialDate: d,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2100),
+                        );
+                        if (p != null) set(() => d = p);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: kAccent,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                      ),
+                      onPressed: () {
+                        if (title.text.trim().isEmpty) return;
+                        if (a == null) {
+                          store.addAssignment(Assignment(
+                            id: newId(),
+                            title: title.text.trim(),
+                            subject: subject.text.trim(),
+                            type: type,
+                            date: d,
+                          ));
+                        } else {
+                          a.title = title.text.trim();
+                          a.subject = subject.text.trim();
+                          a.type = type;
+                          a.date = d;
+                          store.updateAssignment(a);
+                        }
+                        Navigator.pop(ctx);
+                      },
+                      child: Text(
+                        a == null ? 'Add' : 'Save changes',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ]),
           ),
         ),
       );
@@ -2706,55 +3319,77 @@ class _AssignmentsPageState extends State<AssignmentsPage> {
       builder: (c, _) {
         final filter = assignmentsFilter.value;
         final today = dateOnly(DateTime.now());
-        final all = store.sorted.where((a) => filter == 'All' || a.type == filter).toList();
-        final overdue = all.where((a) => !a.done && dateOnly(a.date).isBefore(today)).toList();
-        final upcoming = all.where((a) => !a.done && !dateOnly(a.date).isBefore(today)).toList();
+        final all = store.sorted
+            .where((a) => filter == 'All' || a.type == filter)
+            .toList();
+        final overdue = all
+            .where((a) => !a.done && dateOnly(a.date).isBefore(today))
+            .toList();
+        final upcoming = all
+            .where((a) => !a.done && !dateOnly(a.date).isBefore(today))
+            .toList();
         final done = all.where((a) => a.done).toList();
         return Stack(children: [
           Positioned.fill(
             child: RevealList(
-          page: 'asg',
-          padding: const EdgeInsets.only(bottom: 190),
-          children: [
-            PageHeader(
-              title: 'Assignments',
-              subtitle: 'Exams & deadlines by date',
-              action: GlassIconBtn(Icons.tune_rounded, () => showAssignmentSettings(c)),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-              child: Wrap(
-                spacing: 8,
-                children: ['All', 'Exam', 'Assignment'].map((f) {
-                  return ChoiceChip(
-                    label: Text(f == 'All' ? 'All' : '${f}s'),
-                    selected: filter == f,
-                    selectedColor: kAccent.withOpacity(0.35),
-                    onSelected: (_) => assignmentsFilter.value = f,
-                  );
-                }).toList(),
-              ),
-            ),
-            if (all.isEmpty) const EmptyCard(Icons.event_note_rounded, 'Nothing here yet.\nTap + to add an exam or assignment.'),
-            if (overdue.isNotEmpty) ...[
-              const SectionTitle('Overdue'),
-              ...overdue.map((a) => AssignmentTile(key: ValueKey('asg_${a.id}'), a: a, swipe: store.swipeActions)),
-            ],
-            if (upcoming.isNotEmpty) ...[
-              const SectionTitle('Upcoming'),
-              ...upcoming.map((a) => AssignmentTile(key: ValueKey('asg_${a.id}'), a: a, swipe: store.swipeActions)),
-            ],
-            if (done.isNotEmpty) ...[
-              const SectionTitle('Completed'),
-              ...done.map((a) => AssignmentTile(key: ValueKey('asg_${a.id}'), a: a, swipe: store.swipeActions)),
-            ],
-          ],
+              page: 'asg',
+              padding: const EdgeInsets.only(bottom: 190),
+              children: [
+                PageHeader(
+                  title: 'Assignments',
+                  subtitle: 'Exams & deadlines by date',
+                  action: GlassIconBtn(
+                    Icons.tune_rounded,
+                    () => openScreen(
+                        c, const SettingsPage(showAssignmentsFirst: true)),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                  child: Wrap(
+                    spacing: 8,
+                    children: ['All', 'Exam', 'Assignment'].map((f) {
+                      return ChoiceChip(
+                        label: Text(f == 'All' ? 'All' : '${f}s'),
+                        selected: filter == f,
+                        selectedColor: kAccent.withOpacity(0.35),
+                        onSelected: (_) => assignmentsFilter.value = f,
+                      );
+                    }).toList(),
+                  ),
+                ),
+                if (all.isEmpty)
+                  const EmptyCard(Icons.event_note_rounded,
+                      'Nothing here yet.\nTap + to add an exam or assignment.'),
+                if (overdue.isNotEmpty) ...[
+                  const SectionTitle('Overdue'),
+                  ...overdue.map((a) => AssignmentTile(
+                      key: ValueKey('asg_${a.id}'),
+                      a: a,
+                      swipe: store.swipeActions)),
+                ],
+                if (upcoming.isNotEmpty) ...[
+                  const SectionTitle('Upcoming'),
+                  ...upcoming.map((a) => AssignmentTile(
+                      key: ValueKey('asg_${a.id}'),
+                      a: a,
+                      swipe: store.swipeActions)),
+                ],
+                if (done.isNotEmpty) ...[
+                  const SectionTitle('Completed'),
+                  ...done.map((a) => AssignmentTile(
+                      key: ValueKey('asg_${a.id}'),
+                      a: a,
+                      swipe: store.swipeActions)),
+                ],
+              ],
             ),
           ),
           Positioned(
             right: 20,
             bottom: MediaQuery.paddingOf(c).bottom + 16,
-            child: FabButton(icon: Icons.add_rounded, onTap: () => showAssignmentSheet(c)),
+            child: FabButton(
+                icon: Icons.add_rounded, onTap: () => showAssignmentSheet(c)),
           ),
         ]);
       },
@@ -2773,10 +3408,17 @@ class _CalendarPageState extends State<CalendarPage> {
   DateTime focused = DateTime.now();
   DateTime selected = DateTime.now();
 
-  Widget legend(String t, Color c) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 14, height: 4, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2))),
+  Widget legend(String t, Color c) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+            width: 14,
+            height: 4,
+            decoration: BoxDecoration(
+                color: c, borderRadius: BorderRadius.circular(2))),
         const SizedBox(width: 6),
-        Text(t, style: TextStyle(fontSize: 12.5, color: onSurf(context).withOpacity(0.7))),
+        Text(t,
+            style: TextStyle(
+                fontSize: 12.5, color: onSurf(context).withOpacity(0.7))),
       ]);
 
   @override
@@ -2785,12 +3427,14 @@ class _CalendarPageState extends State<CalendarPage> {
       listenable: store,
       builder: (c, _) {
         final on = onSurf(c);
-        final dayAssign = store.sorted.where((a) => sameDay(a.date, selected)).toList();
+        final dayAssign =
+            store.sorted.where((a) => sameDay(a.date, selected)).toList();
         return RevealList(
           page: 'cal',
           padding: const EdgeInsets.only(bottom: 130),
           children: [
-            const PageHeader(title: 'Calendar', subtitle: 'Exams, assignments & habits'),
+            const PageHeader(
+                title: 'Calendar', subtitle: 'Exams, assignments & habits'),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Glass(
@@ -2815,36 +3459,43 @@ class _CalendarPageState extends State<CalendarPage> {
                   headerStyle: HeaderStyle(
                     formatButtonVisible: false,
                     titleCentered: true,
-                    titleTextStyle: TextStyle(color: on, fontSize: 17, fontWeight: FontWeight.w700),
-                    leftChevronIcon: Icon(Icons.chevron_left_rounded, color: on),
-                    rightChevronIcon: Icon(Icons.chevron_right_rounded, color: on),
+                    titleTextStyle: TextStyle(
+                        color: on, fontSize: 17, fontWeight: FontWeight.w700),
+                    leftChevronIcon:
+                        Icon(Icons.chevron_left_rounded, color: on),
+                    rightChevronIcon:
+                        Icon(Icons.chevron_right_rounded, color: on),
                   ),
                   daysOfWeekStyle: DaysOfWeekStyle(
-                    weekdayStyle: TextStyle(color: on.withOpacity(0.6), fontSize: 12),
-                    weekendStyle: TextStyle(color: on.withOpacity(0.6), fontSize: 12),
+                    weekdayStyle:
+                        TextStyle(color: on.withOpacity(0.6), fontSize: 12),
+                    weekendStyle:
+                        TextStyle(color: on.withOpacity(0.6), fontSize: 12),
                   ),
                   calendarStyle: CalendarStyle(
                     outsideDaysVisible: false,
                     defaultTextStyle: TextStyle(color: on),
                     weekendTextStyle: TextStyle(color: on.withOpacity(0.85)),
-                    todayTextStyle: TextStyle(color: on, fontWeight: FontWeight.w700),
+                    todayTextStyle:
+                        TextStyle(color: on, fontWeight: FontWeight.w700),
                     todayDecoration: BoxDecoration(
                       color: kAccent.withOpacity(0.35),
                       shape: BoxShape.circle,
                     ),
-                    selectedTextStyle:
-                        const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-                    selectedDecoration:
-                        const BoxDecoration(color: kAccent, shape: BoxShape.circle),
+                    selectedTextStyle: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.w700),
+                    selectedDecoration: const BoxDecoration(
+                        color: kAccent, shape: BoxShape.circle),
                   ),
                   calendarBuilders: CalendarBuilders<Object>(
                     markerBuilder: (ctx, day, events) {
                       if (events.isEmpty) return null;
                       // exams first, then assignments; at most 6 bars in two rows of 3
                       final items = events.whereType<Assignment>().toList()
-                        ..sort((x, y) =>
-                            (x.type == 'Exam' ? 0 : 1).compareTo(y.type == 'Exam' ? 0 : 1));
-                      final shown = items.length > 6 ? items.sublist(0, 6) : items;
+                        ..sort((x, y) => (x.type == 'Exam' ? 0 : 1)
+                            .compareTo(y.type == 'Exam' ? 0 : 1));
+                      final shown =
+                          items.length > 6 ? items.sublist(0, 6) : items;
                       Widget bar(Assignment e) => Container(
                             width: 9,
                             height: 3,
@@ -2857,10 +3508,15 @@ class _CalendarPageState extends State<CalendarPage> {
                       return Positioned(
                         bottom: 3,
                         child: PopIn(
-                          child: Column(mainAxisSize: MainAxisSize.min, children: [
-                            Row(mainAxisSize: MainAxisSize.min, children: shown.take(3).map(bar).toList()),
+                          child:
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                            Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: shown.take(3).map(bar).toList()),
                             if (shown.length > 3)
-                              Row(mainAxisSize: MainAxisSize.min, children: shown.skip(3).map(bar).toList()),
+                              Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: shown.skip(3).map(bar).toList()),
                           ]),
                         ),
                       );
@@ -2879,18 +3535,20 @@ class _CalendarPageState extends State<CalendarPage> {
             const SizedBox(height: 6),
             SectionTitle(
               DateFormat('EEEE, d MMM').format(selected),
-              trailing: GlassIconBtn(Icons.add_rounded, () => showAssignmentSheet(c, date: selected)),
+              trailing: GlassIconBtn(Icons.add_rounded,
+                  () => showAssignmentSheet(c, date: selected)),
             ),
             if (dayAssign.isEmpty)
-              const EmptyCard(Icons.event_note_rounded, 'Nothing scheduled for this day.'),
-            ...dayAssign.map((a) => AssignmentTile(key: ValueKey('asg_${a.id}'), a: a)),
+              const EmptyCard(
+                  Icons.event_note_rounded, 'Nothing scheduled for this day.'),
+            ...dayAssign
+                .map((a) => AssignmentTile(key: ValueKey('asg_${a.id}'), a: a)),
           ],
         );
       },
     );
   }
 }
-
 
 // ───────────────────────── attendance ─────────────────────────
 const kPresent = Color(0xFF42D987);
@@ -2955,12 +3613,21 @@ Color pctColor(double? p) {
 /// Gradient palette for attendance analytics, driven by the existing thresholds.
 (Color, Color) attendanceGradient(double? p) {
   if (p != null && p >= store.thGreen) {
-    return (const Color(0xFF10B981), const Color(0xFF2DD4BF)); // emerald → turquoise
+    return (
+      const Color(0xFF10B981),
+      const Color(0xFF2DD4BF)
+    ); // emerald → turquoise
   }
   if (p != null && p >= store.thYellow) {
-    return (const Color(0xFFFBBF24), const Color(0xFFA3E635)); // golden yellow → light green
+    return (
+      const Color(0xFFFBBF24),
+      const Color(0xFFA3E635)
+    ); // golden yellow → light green
   }
-  return (const Color(0xFFEF4444), const Color(0xFFF97316)); // red → dragon orange
+  return (
+    const Color(0xFFEF4444),
+    const Color(0xFFF97316)
+  ); // red → dragon orange
 }
 
 String pctLabel(double? p) {
@@ -2976,7 +3643,8 @@ List<int> attStreaks() {
   final a = store.attendance;
   if (a.isEmpty) return [0, 0];
   final today = dateOnly(DateTime.now());
-  final first = a.keys.map(DateTime.parse).reduce((x, y) => x.isBefore(y) ? x : y);
+  final first =
+      a.keys.map(DateTime.parse).reduce((x, y) => x.isBefore(y) ? x : y);
 
   var cur = 0;
   var d = today;
@@ -3043,7 +3711,8 @@ Future<void> showAttendanceSheet(BuildContext context, DateTime day) {
           child: GestureDetector(
             onTap: () => set(() {
               if (code == 'holiday') {
-                if (!isHoliday(choice)) choice = 'holiday'; // an older holiday type stays as it is
+                if (!isHoliday(choice))
+                  choice = 'holiday'; // an older holiday type stays as it is
               } else {
                 choice = code;
               }
@@ -3055,7 +3724,8 @@ Future<void> showAttendanceSheet(BuildContext context, DateTime day) {
               decoration: BoxDecoration(
                 color: sel ? col.withOpacity(0.22) : on.withOpacity(0.07),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: sel ? col : Colors.transparent, width: 1.6),
+                border: Border.all(
+                    color: sel ? col : Colors.transparent, width: 1.6),
               ),
               child: Row(children: [
                 Icon(icon, size: 20, color: col),
@@ -3079,73 +3749,80 @@ Future<void> showAttendanceSheet(BuildContext context, DateTime day) {
           radius: 30,
           opacity: isDark(ctx) ? 0.18 : 0.9,
           padding: const EdgeInsets.all(22),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(DateFormat('EEEE, d MMMM yyyy').format(day),
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: on)),
-            const SizedBox(height: 8),
-            Row(children: [
-              Text('Current status', style: TextStyle(fontSize: 13, color: on.withOpacity(0.6))),
-              const SizedBox(width: 8),
-              Pill(current == null ? 'Not recorded' : attLabel(current),
-                  current == null ? kAccent : attColor(current)),
-            ]),
-            const SizedBox(height: 18),
-            if (isFuture) ...[
-              Text("Attendance can't be recorded for future dates.",
-                  style: TextStyle(fontSize: 14, color: on.withOpacity(0.7))),
-              const SizedBox(height: 18),
-              FilledButton.tonal(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Got it'),
-              ),
-            ] else ...[
-              Row(children: [
-                option('present', 'Present', Icons.check_circle_rounded),
-                const SizedBox(width: 10),
-                option('self', 'Self leave', Icons.person_off_rounded),
-              ]),
-              const SizedBox(height: 10),
-              Row(children: [
-                option('holiday', 'Holiday', Icons.celebration_rounded),
-              ]),
-              const SizedBox(height: 18),
-              Row(children: [
-                if (current != null) ...[
-                  TextButton(
-                    onPressed: () {
-                      store.setAttendance(day, null);
-                      Navigator.pop(ctx);
-                    },
-                    child: const Text('Clear'),
-                  ),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(DateFormat('EEEE, d MMMM yyyy').format(day),
+                    style: TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.w800, color: on)),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Text('Current status',
+                      style:
+                          TextStyle(fontSize: 13, color: on.withOpacity(0.6))),
                   const SizedBox(width: 8),
-                ],
-                Expanded(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: kAccent,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 15),
-                    ),
-                    onPressed: (choice == null || choice == current)
-                        ? null
-                        : () {
-                            store.setAttendance(day, choice);
-                            Navigator.pop(ctx);
-                          },
-                    child: const Text(
-                      'Save',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                  Pill(current == null ? 'Not recorded' : attLabel(current),
+                      current == null ? kAccent : attColor(current)),
+                ]),
+                const SizedBox(height: 18),
+                if (isFuture) ...[
+                  Text("Attendance can't be recorded for future dates.",
+                      style:
+                          TextStyle(fontSize: 14, color: on.withOpacity(0.7))),
+                  const SizedBox(height: 18),
+                  FilledButton.tonal(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('Got it'),
+                  ),
+                ] else ...[
+                  Row(children: [
+                    option('present', 'Present', Icons.check_circle_rounded),
+                    const SizedBox(width: 10),
+                    option('self', 'Self leave', Icons.person_off_rounded),
+                  ]),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    option('holiday', 'Holiday', Icons.celebration_rounded),
+                  ]),
+                  const SizedBox(height: 18),
+                  Row(children: [
+                    if (current != null) ...[
+                      TextButton(
+                        onPressed: () {
+                          store.setAttendance(day, null);
+                          Navigator.pop(ctx);
+                        },
+                        child: const Text('Clear'),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: kAccent,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 15),
+                        ),
+                        onPressed: (choice == null || choice == current)
+                            ? null
+                            : () {
+                                store.setAttendance(day, choice);
+                                Navigator.pop(ctx);
+                              },
+                        child: const Text(
+                          'Save',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
+                  ]),
+                ],
               ]),
-            ],
-          ]),
         ),
       );
     }),
@@ -3159,7 +3836,9 @@ Future<void> showNoReasonSheet(BuildContext context, DateTime day) {
     backgroundColor: Colors.transparent,
     builder: (ctx) {
       final on = onSurf(ctx);
-      Widget reason(IconData icon, String t, String sub, String code, Color col) => Padding(
+      Widget reason(
+              IconData icon, String t, String sub, String code, Color col) =>
+          Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Glass(
               radius: 18,
@@ -3180,10 +3859,18 @@ Future<void> showNoReasonSheet(BuildContext context, DateTime day) {
                 ),
                 const SizedBox(width: 14),
                 Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(t, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: on)),
-                    Text(sub, style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6))),
-                  ]),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(t,
+                            style: TextStyle(
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                                color: on)),
+                        Text(sub,
+                            style: TextStyle(
+                                fontSize: 12.5, color: on.withOpacity(0.6))),
+                      ]),
                 ),
               ]),
             ),
@@ -3194,12 +3881,19 @@ Future<void> showNoReasonSheet(BuildContext context, DateTime day) {
           radius: 30,
           opacity: isDark(ctx) ? 0.18 : 0.9,
           padding: const EdgeInsets.all(22),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Why not?', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: on)),
-            const SizedBox(height: 14),
-            reason(Icons.celebration_rounded, 'Holiday', 'Excluded from working days', 'holiday', kHoliday),
-            reason(Icons.person_off_rounded, 'Self leave', 'Counts as absent', 'self', kSelfLeave),
-          ]),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Why not?',
+                    style: TextStyle(
+                        fontSize: 21, fontWeight: FontWeight.w800, color: on)),
+                const SizedBox(height: 14),
+                reason(Icons.celebration_rounded, 'Holiday',
+                    'Excluded from working days', 'holiday', kHoliday),
+                reason(Icons.person_off_rounded, 'Self leave',
+                    'Counts as absent', 'self', kSelfLeave),
+              ]),
         ),
       );
     },
@@ -3221,53 +3915,64 @@ Future<void> showThresholdSheet(BuildContext context) {
           radius: 30,
           opacity: isDark(ctx) ? 0.18 : 0.9,
           padding: const EdgeInsets.all(22),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Attendance thresholds',
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: on)),
-            const SizedBox(height: 4),
-            Text('Choose where green and yellow start.',
-                style: TextStyle(fontSize: 13, color: on.withOpacity(0.6))),
-            const SizedBox(height: 18),
-            Row(children: [
-              const Icon(Icons.circle, size: 12, color: kPresent),
-              const SizedBox(width: 8),
-              Expanded(child: Text('Green from $g%', style: TextStyle(fontWeight: FontWeight.w600, color: on))),
-            ]),
-            Slider(
-              value: g.toDouble(),
-              min: 51,
-              max: 100,
-              divisions: 49,
-              label: '$g%',
-              onChanged: (v) => set(() {
-                g = v.round();
-                if (y >= g) y = g - 1;
-              }),
-              onChangeEnd: (_) => store.setThresholds(g, y),
-            ),
-            Row(children: [
-              const Icon(Icons.circle, size: 12, color: kWarn),
-              const SizedBox(width: 8),
-              Expanded(child: Text('Yellow from $y%', style: TextStyle(fontWeight: FontWeight.w600, color: on))),
-            ]),
-            Slider(
-              value: y.toDouble(),
-              min: 50,
-              max: 99,
-              divisions: 49,
-              label: '$y%',
-              onChanged: (v) => set(() {
-                y = v.round();
-                if (g <= y) g = y + 1;
-              }),
-              onChangeEnd: (_) => store.setThresholds(g, y),
-            ),
-            Row(children: [
-              const Icon(Icons.circle, size: 12, color: kBad),
-              const SizedBox(width: 8),
-              Text('Red below $y%', style: TextStyle(fontWeight: FontWeight.w600, color: on)),
-            ]),
-          ]),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Attendance thresholds',
+                    style: TextStyle(
+                        fontSize: 21, fontWeight: FontWeight.w800, color: on)),
+                const SizedBox(height: 4),
+                Text('Choose where green and yellow start.',
+                    style: TextStyle(fontSize: 13, color: on.withOpacity(0.6))),
+                const SizedBox(height: 18),
+                Row(children: [
+                  const Icon(Icons.circle, size: 12, color: kPresent),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: Text('Green from $g%',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w600, color: on))),
+                ]),
+                Slider(
+                  value: g.toDouble(),
+                  min: 51,
+                  max: 100,
+                  divisions: 49,
+                  label: '$g%',
+                  onChanged: (v) => set(() {
+                    g = v.round();
+                    if (y >= g) y = g - 1;
+                  }),
+                  onChangeEnd: (_) => store.setThresholds(g, y),
+                ),
+                Row(children: [
+                  const Icon(Icons.circle, size: 12, color: kWarn),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: Text('Yellow from $y%',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w600, color: on))),
+                ]),
+                Slider(
+                  value: y.toDouble(),
+                  min: 50,
+                  max: 99,
+                  divisions: 49,
+                  label: '$y%',
+                  onChanged: (v) => set(() {
+                    y = v.round();
+                    if (g <= y) g = y + 1;
+                  }),
+                  onChangeEnd: (_) => store.setThresholds(g, y),
+                ),
+                Row(children: [
+                  const Icon(Icons.circle, size: 12, color: kBad),
+                  const SizedBox(width: 8),
+                  Text('Red below $y%',
+                      style: TextStyle(fontWeight: FontWeight.w600, color: on)),
+                ]),
+              ]),
         ),
       );
     }),
@@ -3301,23 +4006,31 @@ class AttendanceSummary extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Attendance today',
                 style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6))),
             Text(v == null ? 'Not marked yet' : attLabel(v),
-                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: on)),
+                style: TextStyle(
+                    fontSize: 15.5, fontWeight: FontWeight.w700, color: on)),
           ]),
         ),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(p == null ? '–' : '${p.round()}%',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: pctColor(p))),
-          Text('overall', style: TextStyle(fontSize: 11, color: on.withOpacity(0.6))),
+              style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: pctColor(p))),
+          Text('overall',
+              style: TextStyle(fontSize: 11, color: on.withOpacity(0.6))),
         ]),
         const SizedBox(width: 16),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text('${st[0]}',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: kWarn)),
-          Text('streak', style: TextStyle(fontSize: 11, color: on.withOpacity(0.6))),
+              style: const TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.w800, color: kWarn)),
+          Text('streak',
+              style: TextStyle(fontSize: 11, color: on.withOpacity(0.6))),
         ]),
       ]),
     );
@@ -3336,11 +4049,14 @@ class MiniStat extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
         ),
         child: Row(children: [
-          Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color)),
+          Text(value,
+              style: TextStyle(
+                  fontSize: 20, fontWeight: FontWeight.w800, color: color)),
           const SizedBox(width: 8),
           Expanded(
             child: Text(label,
-                style: TextStyle(fontSize: 12, color: onSurf(context).withOpacity(0.65))),
+                style: TextStyle(
+                    fontSize: 12, color: onSurf(context).withOpacity(0.65))),
           ),
         ]),
       );
@@ -3349,7 +4065,11 @@ class MiniStat extends StatelessWidget {
 class Heatmap extends StatelessWidget {
   final DateTime month, selected;
   final ValueChanged<DateTime> onSelect;
-  const Heatmap({super.key, required this.month, required this.selected, required this.onSelect});
+  const Heatmap(
+      {super.key,
+      required this.month,
+      required this.selected,
+      required this.onSelect});
 
   @override
   Widget build(BuildContext context) {
@@ -3362,136 +4082,154 @@ class Heatmap extends StatelessWidget {
     return LayoutBuilder(builder: (c, box) {
       const gap = 6.0;
       const lw = 22.0;
-      final cell = ((box.maxWidth - lw - cols * gap) / cols).clamp(20.0, 42.0).toDouble();
-      return Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Column(
-          children: List.generate(
-            7,
-            (r) => SizedBox(
-              width: lw,
-              height: cell + gap,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(labels[r],
-                    style: TextStyle(fontSize: 11, color: on.withOpacity(0.5))),
-              ),
-            ),
-          ),
-        ),
-        ...List.generate(
-          cols,
-          (col) => Column(
-            children: List.generate(7, (r) {
-              final day = col * 7 + r - offset + 1;
-              if (day < 1 || day > dim) {
-                return SizedBox(width: cell + gap, height: cell + gap);
-              }
-              final date = DateTime(month.year, month.month, day);
-              final v = store.attendance[dayKey(date)];
-              final sel = sameDay(date, selected);
-              final isToday = sameDay(date, today);
-              final presentGradient = const [
-                Color(0xFF10B981), Color(0xFF2DD4BF)
-              ];
-              final selfGradient = const [
-                Color(0xFFFB7185), Color(0xFFEC4899)
-              ];
-              final holidayGradient = const [
-                Color(0xFFFBBF24), Color(0xFFA3E635)
-              ];
-              final List<Color>? cellGradient = v == null
-                  ? null
-                  : (v == 'present'
-                      ? presentGradient
-                      : (v == 'self' ? selfGradient : holidayGradient));
-              final radius = BorderRadius.circular(cell * 0.28);
-              final mutedFill = isDark(context)
-                  ? on.withOpacity(0.085)
-                  : on.withOpacity(0.065);
-              final glowColor = cellGradient?.first;
-              final txt = sel
-                  ? Colors.white
-                  : (v == null
-                      ? on.withOpacity(isDark(context) ? 0.72 : 0.78)
-                      : (v == 'present'
-                          ? const Color(0xFF06281F)
-                          : (v == 'self'
-                              ? const Color(0xFF3B1020)
-                              : const Color(0xFF3B2A08))));
-              return SizedBox(
-                width: cell + gap,
-                height: cell + gap,
-                child: Padding(
-                  padding: const EdgeInsets.only(right: gap, bottom: gap),
-                  child: GestureDetector(
-                    onTap: () => onSelect(date),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 260),
-                      curve: Curves.easeOutCubic,
-                      transformAlignment: Alignment.center,
-                      transform: Matrix4.diagonal3Values(sel ? 1.1 : 1.0, sel ? 1.1 : 1.0, 1.0),
-                      decoration: BoxDecoration(
-                        color: cellGradient == null && !sel ? mutedFill : null,
-                        gradient: sel
-                            ? const LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
-                              )
-                            : (cellGradient == null
-                                ? null
-                                : LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: cellGradient,
-                                  )),
-                        borderRadius: radius,
-                        border: isToday && !sel
-                            ? Border.all(color: on.withOpacity(0.7), width: 1.5)
-                            : null,
-                        boxShadow: sel
-                            ? [
-                                BoxShadow(
-                                  color: kAccent.withOpacity(0.28),
-                                  blurRadius: 8,
-                                  spreadRadius: 0.5,
-                                )
-                              ]
-                            : (glowColor == null
-                                ? null
-                                : [
-                                    BoxShadow(
-                                      color: glowColor.withOpacity(isDark(context) ? 0.22 : 0.16),
-                                      blurRadius: 7,
-                                      spreadRadius: 0.2,
-                                    )
-                                  ]),
-                      ),
-                      child: Stack(alignment: Alignment.center, children: [
-                        Text('$day',
-                            style: TextStyle(
-                                fontSize: 12, fontWeight: FontWeight.w700, color: txt)),
-                        if (sel && v != null)
-                          Positioned(
-                            bottom: 3,
-                            child: Container(
-                              width: 5,
-                              height: 5,
-                              decoration: BoxDecoration(
-                                color: attColor(v),
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                          ),
-                      ]),
-                    ),
+      final cell = ((box.maxWidth - lw - cols * gap) / cols)
+          .clamp(20.0, 42.0)
+          .toDouble();
+      return Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Column(
+              children: List.generate(
+                7,
+                (r) => SizedBox(
+                  width: lw,
+                  height: cell + gap,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(labels[r],
+                        style: TextStyle(
+                            fontSize: 11, color: on.withOpacity(0.5))),
                   ),
                 ),
-              );
-            }),
-          ),
-        ),
-      ]);
+              ),
+            ),
+            ...List.generate(
+              cols,
+              (col) => Column(
+                children: List.generate(7, (r) {
+                  final day = col * 7 + r - offset + 1;
+                  if (day < 1 || day > dim) {
+                    return SizedBox(width: cell + gap, height: cell + gap);
+                  }
+                  final date = DateTime(month.year, month.month, day);
+                  final v = store.attendance[dayKey(date)];
+                  final sel = sameDay(date, selected);
+                  final isToday = sameDay(date, today);
+                  final presentGradient = const [
+                    Color(0xFF10B981),
+                    Color(0xFF2DD4BF)
+                  ];
+                  final selfGradient = const [
+                    Color(0xFFFB7185),
+                    Color(0xFFEC4899)
+                  ];
+                  final holidayGradient = const [
+                    Color(0xFFFBBF24),
+                    Color(0xFFA3E635)
+                  ];
+                  final List<Color>? cellGradient = v == null
+                      ? null
+                      : (v == 'present'
+                          ? presentGradient
+                          : (v == 'self' ? selfGradient : holidayGradient));
+                  final radius = BorderRadius.circular(cell * 0.28);
+                  final mutedFill = isDark(context)
+                      ? on.withOpacity(0.085)
+                      : on.withOpacity(0.065);
+                  final glowColor = cellGradient?.first;
+                  final txt = sel
+                      ? Colors.white
+                      : (v == null
+                          ? on.withOpacity(isDark(context) ? 0.72 : 0.78)
+                          : (v == 'present'
+                              ? const Color(0xFF06281F)
+                              : (v == 'self'
+                                  ? const Color(0xFF3B1020)
+                                  : const Color(0xFF3B2A08))));
+                  return SizedBox(
+                    width: cell + gap,
+                    height: cell + gap,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: gap, bottom: gap),
+                      child: GestureDetector(
+                        onTap: () => onSelect(date),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 260),
+                          curve: Curves.easeOutCubic,
+                          transformAlignment: Alignment.center,
+                          transform: Matrix4.diagonal3Values(
+                              sel ? 1.1 : 1.0, sel ? 1.1 : 1.0, 1.0),
+                          decoration: BoxDecoration(
+                            color:
+                                cellGradient == null && !sel ? mutedFill : null,
+                            gradient: sel
+                                ? const LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Color(0xFF8B5CF6),
+                                      Color(0xFF6D28D9)
+                                    ],
+                                  )
+                                : (cellGradient == null
+                                    ? null
+                                    : LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: cellGradient,
+                                      )),
+                            borderRadius: radius,
+                            border: isToday && !sel
+                                ? Border.all(
+                                    color: on.withOpacity(0.7), width: 1.5)
+                                : null,
+                            boxShadow: sel
+                                ? [
+                                    BoxShadow(
+                                      color: kAccent.withOpacity(0.28),
+                                      blurRadius: 8,
+                                      spreadRadius: 0.5,
+                                    )
+                                  ]
+                                : (glowColor == null
+                                    ? null
+                                    : [
+                                        BoxShadow(
+                                          color: glowColor.withOpacity(
+                                              isDark(context) ? 0.22 : 0.16),
+                                          blurRadius: 7,
+                                          spreadRadius: 0.2,
+                                        )
+                                      ]),
+                          ),
+                          child: Stack(alignment: Alignment.center, children: [
+                            Text('$day',
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: txt)),
+                            if (sel && v != null)
+                              Positioned(
+                                bottom: 3,
+                                child: Container(
+                                  width: 5,
+                                  height: 5,
+                                  decoration: BoxDecoration(
+                                    color: attColor(v),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                              ),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ]);
     });
   }
 }
@@ -3511,7 +4249,8 @@ class AttendanceGradientButton extends StatefulWidget {
   });
 
   @override
-  State<AttendanceGradientButton> createState() => _AttendanceGradientButtonState();
+  State<AttendanceGradientButton> createState() =>
+      _AttendanceGradientButtonState();
 }
 
 class _AttendanceGradientButtonState extends State<AttendanceGradientButton> {
@@ -3585,18 +4324,23 @@ class _AttendancePageState extends State<AttendancePage> {
     final now = DateTime.now();
     setState(() {
       month = m;
-      selected = (m.year == now.year && m.month == now.month) ? dateOnly(now) : m;
+      selected =
+          (m.year == now.year && m.month == now.month) ? dateOnly(now) : m;
     });
   }
 
-  Widget legendItem(String t, Color c) => Row(mainAxisSize: MainAxisSize.min, children: [
+  Widget legendItem(String t, Color c) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [
         Container(
           width: 11,
           height: 11,
-          decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(3)),
+          decoration:
+              BoxDecoration(color: c, borderRadius: BorderRadius.circular(3)),
         ),
         const SizedBox(width: 6),
-        Text(t, style: TextStyle(fontSize: 12, color: onSurf(context).withOpacity(0.7))),
+        Text(t,
+            style: TextStyle(
+                fontSize: 12, color: onSurf(context).withOpacity(0.7))),
       ]);
 
   @override
@@ -3623,7 +4367,8 @@ class _AttendancePageState extends State<AttendancePage> {
             PageHeader(
               title: 'Attendance',
               subtitle: 'Track your college days',
-              action: GlassIconBtn(Icons.tune_rounded, () => showThresholdSheet(c)),
+              action:
+                  GlassIconBtn(Icons.tune_rounded, () => showThresholdSheet(c)),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
@@ -3636,22 +4381,32 @@ class _AttendancePageState extends State<AttendancePage> {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Text('Are you going to college today?',
-                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: on)),
+                                style: TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w800,
+                                    color: on)),
                             const SizedBox(height: 14),
                             Row(children: [
                               Expanded(
                                 child: AttendanceGradientButton(
                                   label: 'Yes',
-                                  colors: const [Color(0xFF10B981), Color(0xFF2DD4BF)],
+                                  colors: const [
+                                    Color(0xFF10B981),
+                                    Color(0xFF2DD4BF)
+                                  ],
                                   glow: const Color(0xFF10B981),
-                                  onPressed: () => store.setAttendance(today, 'present'),
+                                  onPressed: () =>
+                                      store.setAttendance(today, 'present'),
                                 ),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: AttendanceGradientButton(
                                   label: 'No',
-                                  colors: const [Color(0xFFFB7185), Color(0xFFF97316)],
+                                  colors: const [
+                                    Color(0xFFFB7185),
+                                    Color(0xFFF97316)
+                                  ],
                                   glow: const Color(0xFFFB7185),
                                   onPressed: () => showNoReasonSheet(c, today),
                                 ),
@@ -3667,16 +4422,25 @@ class _AttendancePageState extends State<AttendancePage> {
                               color: attColor(todayV).withOpacity(0.2),
                               borderRadius: BorderRadius.circular(15),
                             ),
-                            child: Icon(attIcon(todayV), color: attColor(todayV)),
+                            child:
+                                Icon(attIcon(todayV), color: attColor(todayV)),
                           ),
                           const SizedBox(width: 14),
                           Expanded(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text('Today · ${DateFormat('EEE, d MMM').format(today)}',
-                                  style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6))),
-                              Text(attLabel(todayV),
-                                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: on)),
-                            ]),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                      'Today · ${DateFormat('EEE, d MMM').format(today)}',
+                                      style: TextStyle(
+                                          fontSize: 12.5,
+                                          color: on.withOpacity(0.6))),
+                                  Text(attLabel(todayV),
+                                      style: TextStyle(
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w800,
+                                          color: on)),
+                                ]),
                           ),
                         ]),
                 ),
@@ -3714,12 +4478,15 @@ class _AttendancePageState extends State<AttendancePage> {
                             tween: ColorTween(end: gradient.$1),
                             duration: const Duration(milliseconds: 420),
                             curve: Curves.easeInOut,
-                            builder: (ctx, c1, _) => TweenAnimationBuilder<Color?>(
+                            builder: (ctx, c1, _) =>
+                                TweenAnimationBuilder<Color?>(
                               tween: ColorTween(end: gradient.$2),
                               duration: const Duration(milliseconds: 420),
                               curve: Curves.easeInOut,
-                              builder: (ctx, c2, _) => TweenAnimationBuilder<double>(
-                                tween: Tween<double>(begin: 0, end: (p ?? 0) / 100),
+                              builder: (ctx, c2, _) =>
+                                  TweenAnimationBuilder<double>(
+                                tween: Tween<double>(
+                                    begin: 0, end: (p ?? 0) / 100),
                                 duration: const Duration(milliseconds: 800),
                                 curve: Curves.easeOutCubic,
                                 builder: (ctx, v, _) => CustomPaint(
@@ -3738,44 +4505,65 @@ class _AttendancePageState extends State<AttendancePage> {
                           );
                         }),
                         Text(p == null ? '–' : '${p.round()}%',
-                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: on)),
+                            style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                                color: on)),
                       ]),
                     ),
                     const SizedBox(width: 18),
                     Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(overall ? 'All time' : DateFormat('MMMM yyyy').format(month),
-                            style: TextStyle(fontSize: 13, color: on.withOpacity(0.6))),
-                        const SizedBox(height: 4),
-                        Pill(pctLabel(p), pc),
-                        const SizedBox(height: 8),
-                        Text(
-                          other == null
-                              ? (overall ? 'This month: no data' : 'Overall: no data')
-                              : (overall
-                                  ? 'This month: ${other.round()}%'
-                                  : 'Overall: ${other.round()}%'),
-                          style: TextStyle(fontSize: 13, color: on.withOpacity(0.7)),
-                        ),
-                      ]),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                                overall
+                                    ? 'All time'
+                                    : DateFormat('MMMM yyyy').format(month),
+                                style: TextStyle(
+                                    fontSize: 13, color: on.withOpacity(0.6))),
+                            const SizedBox(height: 4),
+                            Pill(pctLabel(p), pc),
+                            const SizedBox(height: 8),
+                            Text(
+                              other == null
+                                  ? (overall
+                                      ? 'This month: no data'
+                                      : 'Overall: no data')
+                                  : (overall
+                                      ? 'This month: ${other.round()}%'
+                                      : 'Overall: ${other.round()}%'),
+                              style: TextStyle(
+                                  fontSize: 13, color: on.withOpacity(0.7)),
+                            ),
+                          ]),
                     ),
                   ]),
                   const SizedBox(height: 16),
                   Row(children: [
-                    Expanded(child: MiniStat('${shown.working}', 'Working days', kAssign)),
+                    Expanded(
+                        child: MiniStat(
+                            '${shown.working}', 'Working days', kAssign)),
                     const SizedBox(width: 10),
-                    Expanded(child: MiniStat('${shown.present}', 'Present', kPresent)),
+                    Expanded(
+                        child:
+                            MiniStat('${shown.present}', 'Present', kPresent)),
                   ]),
                   const SizedBox(height: 10),
                   Row(children: [
-                    Expanded(child: MiniStat('${shown.absent}', 'Absent', kSelfLeave)),
+                    Expanded(
+                        child:
+                            MiniStat('${shown.absent}', 'Absent', kSelfLeave)),
                     const SizedBox(width: 10),
-                    Expanded(child: MiniStat('${shown.holidays}', 'Holidays', kHoliday)),
+                    Expanded(
+                        child: MiniStat(
+                            '${shown.holidays}', 'Holidays', kHoliday)),
                   ]),
                   const SizedBox(height: 12),
                   Text(
                     'Present days divided by working days. Holidays and unrecorded days are left out.',
-                    style: TextStyle(fontSize: 11.5, color: on.withOpacity(0.55)),
+                    style:
+                        TextStyle(fontSize: 11.5, color: on.withOpacity(0.55)),
                   ),
                 ]),
               ),
@@ -3798,7 +4586,10 @@ class _AttendancePageState extends State<AttendancePage> {
                           DateFormat('MMMM yyyy').format(month),
                           key: ValueKey(month),
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: on),
+                          style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                              color: on),
                         ),
                       ),
                     ),
@@ -3836,11 +4627,18 @@ class _AttendancePageState extends State<AttendancePage> {
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
               child: Glass(
                 child: Row(children: [
-                  Expanded(child: _streakCell(Icons.local_fire_department_rounded, '${st[0]}', 'Current', kWarn)),
-                  Expanded(child: _streakCell(Icons.emoji_events_rounded, '${st[1]}', 'Longest', kAccent)),
                   Expanded(
-                    child: _streakCell(Icons.insights_rounded,
-                        cons == null ? '–' : '${cons.round()}%', 'Consistency', kPresent),
+                      child: _streakCell(Icons.local_fire_department_rounded,
+                          '${st[0]}', 'Current', kWarn)),
+                  Expanded(
+                      child: _streakCell(Icons.emoji_events_rounded, '${st[1]}',
+                          'Longest', kAccent)),
+                  Expanded(
+                    child: _streakCell(
+                        Icons.insights_rounded,
+                        cons == null ? '–' : '${cons.round()}%',
+                        'Consistency',
+                        kPresent),
                   ),
                 ]),
               ),
@@ -3856,12 +4654,13 @@ class _AttendancePageState extends State<AttendancePage> {
     return Column(children: [
       Icon(icon, color: color, size: 26),
       const SizedBox(height: 6),
-      Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: on)),
+      Text(value,
+          style:
+              TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: on)),
       Text(label, style: TextStyle(fontSize: 12, color: on.withOpacity(0.6))),
     ]);
   }
 }
-
 
 // ───────────────────────── smart notifications ─────────────────────────
 const kNotifCats = ['habit', 'assignment', 'exam', 'attendance'];
@@ -3900,7 +4699,8 @@ String notifTime(int ms) {
   if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
   final time = DateFormat('h:mm a').format(t);
   if (sameDay(t, now)) return 'Today, $time';
-  if (sameDay(t, DateTime(now.year, now.month, now.day - 1))) return 'Yesterday, $time';
+  if (sameDay(t, DateTime(now.year, now.month, now.day - 1)))
+    return 'Yesterday, $time';
   return '${DateFormat('d MMM').format(t)}, $time';
 }
 
@@ -3916,8 +4716,14 @@ class Notif {
     required this.at,
     this.read = false,
   });
-  Map<String, dynamic> toJson() =>
-      {'key': key, 'cat': cat, 'title': title, 'body': body, 'at': at, 'read': read};
+  Map<String, dynamic> toJson() => {
+        'key': key,
+        'cat': cat,
+        'title': title,
+        'body': body,
+        'at': at,
+        'read': read
+      };
   factory Notif.fromJson(Map<String, dynamic> j) => Notif(
         key: j['key'],
         cat: j['cat'],
@@ -3929,19 +4735,22 @@ class Notif {
 }
 
 class Notifier {
-  final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
+  final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
   final ValueNotifier<bool> allowed = ValueNotifier<bool>(true);
   bool ready = false;
   bool _syncing = false, _again = false;
   Timer? _debounce, _tick;
 
   AndroidFlutterLocalNotificationsPlugin? get _android =>
-      _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+      _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
 
   Future<void> init() async {
     try {
       await _plugin.initialize(
-        const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')),
+        const InitializationSettings(
+            android: AndroidInitializationSettings('@mipmap/ic_launcher')),
         onDidReceiveNotificationResponse: (r) => _open(r.payload),
       );
       final a = _android;
@@ -3955,7 +4764,8 @@ class Notifier {
       }
       ready = true;
       final d = await _plugin.getNotificationAppLaunchDetails();
-      if (d != null && d.didNotificationLaunchApp) _open(d.notificationResponse?.payload);
+      if (d != null && d.didNotificationLaunchApp)
+        _open(d.notificationResponse?.payload);
     } catch (_) {
       return;
     }
@@ -4021,7 +4831,8 @@ class Notifier {
         ),
       );
 
-  NotificationDetails _pomoDetails(bool sound, String body) => NotificationDetails(
+  NotificationDetails _pomoDetails(bool sound, String body) =>
+      NotificationDetails(
         android: AndroidNotificationDetails(
           sound ? 'studyflow_pomo' : 'studyflow_pomo_quiet',
           sound ? 'Pomodoro alerts' : 'Pomodoro alerts (silent)',
@@ -4037,11 +4848,13 @@ class Notifier {
   Future<void> pomoNow(String title, String body, bool sound) async {
     if (!ready || !allowed.value) return;
     try {
-      await _plugin.show(9001, title, body, _pomoDetails(sound, body), payload: 'pomodoro');
+      await _plugin.show(9001, title, body, _pomoDetails(sound, body),
+          payload: 'pomodoro');
     } catch (_) {}
   }
 
-  Future<void> pomoSchedule(DateTime at, String title, String body, bool sound) async {
+  Future<void> pomoSchedule(
+      DateTime at, String title, String body, bool sound) async {
     if (!ready || !allowed.value || !at.isAfter(DateTime.now())) return;
     try {
       var exact = false;
@@ -4070,9 +4883,11 @@ class Notifier {
   }
 
   Future<void> sendTest() async {
-    const body = 'Reminders are working. You will get them at the times you chose.';
+    const body =
+        'Reminders are working. You will get them at the times you chose.';
     try {
-      await _plugin.show(7, 'StudyFlow notifications are on', body, _details('habit', body));
+      await _plugin.show(
+          7, 'StudyFlow notifications are on', body, _details('habit', body));
     } catch (_) {}
   }
 
@@ -4084,7 +4899,8 @@ class Notifier {
     for (final p in store.plan) {
       if (p.at <= now) {
         if (!store.inbox.any((n) => n.key == p.key)) {
-          store.inbox.add(Notif(key: p.key, cat: p.cat, title: p.title, body: p.body, at: p.at));
+          store.inbox.add(Notif(
+              key: p.key, cat: p.cat, title: p.title, body: p.body, at: p.at));
         }
         changed = true;
       } else {
@@ -4100,7 +4916,9 @@ class Notifier {
 
   /// Removes inbox items that are old or no longer relevant to the current data.
   void _prune() {
-    final cutoff = DateTime.now().subtract(const Duration(days: 30)).millisecondsSinceEpoch;
+    final cutoff = DateTime.now()
+        .subtract(const Duration(days: 30))
+        .millisecondsSinceEpoch;
     store.inbox.removeWhere((n) {
       if (n.at < cutoff) return true;
       final p = n.key.split(':');
@@ -4123,10 +4941,16 @@ class Notifier {
   List<Notif> _build(DateTime now) {
     final out = <Notif>[];
     final today = dateOnly(now);
-    DateTime at(DateTime d, int m) => DateTime(d.year, d.month, d.day, m ~/ 60, m % 60);
+    DateTime at(DateTime d, int m) =>
+        DateTime(d.year, d.month, d.day, m ~/ 60, m % 60);
     void add(String key, String cat, String title, String body, DateTime when) {
       if (!when.isAfter(now)) return;
-      out.add(Notif(key: key, cat: cat, title: title, body: body, at: when.millisecondsSinceEpoch));
+      out.add(Notif(
+          key: key,
+          cat: cat,
+          title: title,
+          body: body,
+          at: when.millisecondsSinceEpoch));
     }
 
     final on = store.nOn;
@@ -4135,11 +4959,13 @@ class Notifier {
     if (on['habit'] == true && store.habits.isNotEmpty) {
       for (var i = 0; i < 14; i++) {
         final day = DateTime(today.year, today.month, today.day + i);
-        final scheduled = store.habits.where((h) => h.isScheduledOn(day)).toList();
+        final scheduled =
+            store.habits.where((h) => h.isScheduledOn(day)).toList();
         if (scheduled.isEmpty) continue;
         String body;
         if (i == 0) {
-          final left = scheduled.where((h) => !h.days.contains(dayKey(day))).toList();
+          final left =
+              scheduled.where((h) => !h.days.contains(dayKey(day))).toList();
           if (left.isEmpty) continue;
           body = left.length == 1
               ? 'Still to do today: ${left.first.name}'
@@ -4148,7 +4974,8 @@ class Notifier {
           final n = scheduled.length;
           body = 'Check in on your $n habit${n == 1 ? "" : "s"} today';
         }
-        add('habit:${dayKey(day)}', 'habit', 'Habit check-in', body, at(day, tm['habit']!));
+        add('habit:${dayKey(day)}', 'habit', 'Habit check-in', body,
+            at(day, tm['habit']!));
       }
     }
 
@@ -4158,7 +4985,9 @@ class Notifier {
         final day = DateTime(today.year, today.month, today.day + i);
         if (!h.isScheduledOn(day)) continue;
         if (i == 0 && h.days.contains(dayKey(day))) continue;
-        final subtitle = h.isBinary ? 'Time to complete your habit' : 'Daily target: ${h.targetSummary}';
+        final subtitle = h.isBinary
+            ? 'Time to complete your habit'
+            : 'Daily target: ${h.targetSummary}';
         add(
           'habit_item:${h.id}:${dayKey(day)}',
           'habit',
@@ -4172,9 +5001,14 @@ class Notifier {
     if (on['attendance'] == true) {
       for (var i = 0; i < 14; i++) {
         final day = DateTime(today.year, today.month, today.day + i);
-        if (isWeekend(day) || store.attendance.containsKey(dayKey(day))) continue;
-        add('att:${dayKey(day)}', 'attendance', 'Are you going to college today?',
-            'Tap to mark your attendance.', at(day, tm['attendance']!));
+        if (isWeekend(day) || store.attendance.containsKey(dayKey(day)))
+          continue;
+        add(
+            'att:${dayKey(day)}',
+            'attendance',
+            'Are you going to college today?',
+            'Tap to mark your attendance.',
+            at(day, tm['attendance']!));
       }
     }
 
@@ -4192,13 +5026,19 @@ class Notifier {
         if (day.isAfter(horizon)) continue;
         String title;
         if (isExam) {
-          title = o == 0 ? 'Exam today' : (o == 1 ? 'Exam tomorrow' : 'Exam in $o days');
+          title = o == 0
+              ? 'Exam today'
+              : (o == 1 ? 'Exam tomorrow' : 'Exam in $o days');
         } else {
           title = o == 0 ? 'Assignment due today' : 'Assignment due tomorrow';
         }
         final sub = a.subject.isEmpty ? '' : ' · ${a.subject}';
-        add('${isExam ? "exam" : "asg"}:${a.id}:$o', cat, title,
-            '${a.title}$sub · ${DateFormat("EEE, d MMM").format(a.date)}', at(day, tm[cat]!));
+        add(
+            '${isExam ? "exam" : "asg"}:${a.id}:$o',
+            cat,
+            title,
+            '${a.title}$sub · ${DateFormat("EEE, d MMM").format(a.date)}',
+            at(day, tm[cat]!));
       }
     }
     return out;
@@ -4228,7 +5068,8 @@ class Notifier {
         final pending = await _plugin.pendingNotificationRequests();
         final desiredIds = desired.keys.map(_id).toSet();
         for (final p in pending) {
-          if (p.id != 9001 && !desiredIds.contains(p.id)) await _plugin.cancel(p.id);
+          if (p.id != 9001 && !desiredIds.contains(p.id))
+            await _plugin.cancel(p.id);
         }
         pendingIds = pending.map((p) => p.id).toSet();
       } catch (_) {}
@@ -4236,7 +5077,10 @@ class Notifier {
       if (allowed.value) {
         for (final n in desired.values) {
           final o = old[n.key];
-          final same = o != null && o.at == n.at && o.title == n.title && o.body == n.body;
+          final same = o != null &&
+              o.at == n.at &&
+              o.title == n.title &&
+              o.body == n.body;
           if (same && pendingIds.contains(_id(n.key))) continue;
           try {
             final u = DateTime.fromMillisecondsSinceEpoch(n.at).toUtc();
@@ -4244,7 +5088,8 @@ class Notifier {
               _id(n.key),
               n.title,
               n.body,
-              tz.TZDateTime.utc(u.year, u.month, u.day, u.hour, u.minute, u.second),
+              tz.TZDateTime.utc(
+                  u.year, u.month, u.day, u.hour, u.minute, u.second),
               _details(n.cat, n.body),
               androidScheduleMode: exact
                   ? AndroidScheduleMode.exactAllowWhileIdle
@@ -4255,7 +5100,8 @@ class Notifier {
         }
       }
 
-      store.plan = desired.values.toList()..sort((a, b) => a.at.compareTo(b.at));
+      store.plan = desired.values.toList()
+        ..sort((a, b) => a.at.compareTo(b.at));
       store.saveNotifs();
     } finally {
       _syncing = false;
@@ -4275,29 +5121,39 @@ DateTime? _lastPush;
 /// A rapid double-tap within 260 ms is ignored so a destination is never pushed twice.
 Future<void> openScreen(BuildContext context, Widget page) {
   final now = DateTime.now();
-  if (_lastPush != null && now.difference(_lastPush!) < const Duration(milliseconds: 260)) {
+  if (_lastPush != null &&
+      now.difference(_lastPush!) < const Duration(milliseconds: 260)) {
     return Future.value();
   }
   _lastPush = now;
   final reduce = MediaQuery.disableAnimationsOf(context);
   return Navigator.of(context).push(PageRouteBuilder(
-    transitionDuration: reduce ? Duration.zero : const Duration(milliseconds: 260),
-    reverseTransitionDuration: reduce ? Duration.zero : const Duration(milliseconds: 220),
+    transitionDuration:
+        reduce ? Duration.zero : const Duration(milliseconds: 260),
+    reverseTransitionDuration:
+        reduce ? Duration.zero : const Duration(milliseconds: 220),
     pageBuilder: (_, __, ___) => page,
     transitionsBuilder: (ctx, anim, secondary, child) {
       if (MediaQuery.disableAnimationsOf(ctx)) return child;
       final inC = CurvedAnimation(
-          parent: anim, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+          parent: anim,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic);
       final outC = CurvedAnimation(
-          parent: secondary, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+          parent: secondary,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic);
       final fadeIn = CurvedAnimation(
           parent: anim,
           curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
           reverseCurve: Curves.easeIn);
       return SlideTransition(
-        position: Tween<Offset>(begin: Offset.zero, end: const Offset(-0.09, 0)).animate(outC),
+        position: Tween<Offset>(begin: Offset.zero, end: const Offset(-0.09, 0))
+            .animate(outC),
         child: SlideTransition(
-          position: Tween<Offset>(begin: const Offset(0.16, 0), end: Offset.zero).animate(inC),
+          position:
+              Tween<Offset>(begin: const Offset(0.16, 0), end: Offset.zero)
+                  .animate(inC),
           child: FadeTransition(opacity: fadeIn, child: child),
         ),
       );
@@ -4310,24 +5166,34 @@ Future<void> openScreen(BuildContext context, Widget page) {
 class _DriftTransitions extends PageTransitionsBuilder {
   const _DriftTransitions();
   @override
-  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
-      Animation<double> secondaryAnimation, Widget child) {
+  Widget buildTransitions<T>(
+      PageRoute<T> route,
+      BuildContext context,
+      Animation<double> animation,
+      Animation<double> secondaryAnimation,
+      Widget child) {
     if (MediaQuery.disableAnimationsOf(context)) return child;
     final out = CurvedAnimation(
-        parent: secondaryAnimation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+        parent: secondaryAnimation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic);
     final drifted = SlideTransition(
-      position: Tween<Offset>(begin: Offset.zero, end: const Offset(-0.09, 0)).animate(out),
+      position: Tween<Offset>(begin: Offset.zero, end: const Offset(-0.09, 0))
+          .animate(out),
       child: child,
     );
     if (route.isFirst) return drifted;
     final inC = CurvedAnimation(
-        parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic);
     final fadeIn = CurvedAnimation(
         parent: animation,
         curve: const Interval(0.0, 0.72, curve: Curves.easeOut),
         reverseCurve: Curves.easeIn);
     return SlideTransition(
-      position: Tween<Offset>(begin: const Offset(0.16, 0), end: Offset.zero).animate(inC),
+      position: Tween<Offset>(begin: const Offset(0.16, 0), end: Offset.zero)
+          .animate(inC),
       child: FadeTransition(opacity: fadeIn, child: drifted),
     );
   }
@@ -4340,7 +5206,8 @@ Widget screenFrame(BuildContext c, Widget body) {
         .copyWith(statusBarColor: Colors.transparent),
     child: Stack(children: [
       const Positioned.fill(child: Background()),
-      Scaffold(backgroundColor: Colors.transparent, body: SafeArea(child: body)),
+      Scaffold(
+          backgroundColor: Colors.transparent, body: SafeArea(child: body)),
     ]),
   );
 }
@@ -4348,22 +5215,31 @@ Widget screenFrame(BuildContext c, Widget body) {
 class SubHeader extends StatelessWidget {
   final String title, subtitle;
   final List<Widget> actions;
-  const SubHeader({super.key, required this.title, required this.subtitle, this.actions = const []});
+  const SubHeader(
+      {super.key,
+      required this.title,
+      required this.subtitle,
+      this.actions = const []});
   @override
   Widget build(BuildContext context) {
     final on = onSurf(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
       child: Row(children: [
-        GlassIconBtn(Icons.arrow_back_ios_new_rounded, () => Navigator.of(context).pop()),
+        GlassIconBtn(Icons.arrow_back_ios_new_rounded,
+            () => Navigator.of(context).pop()),
         const SizedBox(width: 14),
         Expanded(
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: on)),
-              Text(subtitle, style: TextStyle(fontSize: 13.5, color: on.withOpacity(0.6))),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title,
+                  style: TextStyle(
+                      fontSize: 26, fontWeight: FontWeight.w800, color: on)),
+              Text(subtitle,
+                  style: TextStyle(fontSize: 13.5, color: on.withOpacity(0.6))),
             ]),
           ),
         ),
@@ -4383,7 +5259,9 @@ class NotificationBell extends StatelessWidget {
         final n = store.unread;
         return Stack(clipBehavior: Clip.none, children: [
           GlassIconBtn(
-            n > 0 ? Icons.notifications_active_rounded : Icons.notifications_none_rounded,
+            n > 0
+                ? Icons.notifications_active_rounded
+                : Icons.notifications_none_rounded,
             () => openScreen(c, const NotificationCenterPage()),
           ),
           Positioned(
@@ -4408,7 +5286,9 @@ class NotificationBell extends StatelessWidget {
                 ),
                 child: Text(n > 9 ? '9+' : '$n',
                     style: const TextStyle(
-                        fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white)),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white)),
               ),
             ),
           ),
@@ -4431,7 +5311,8 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
     final t = DateTime.fromMillisecondsSinceEpoch(ms);
     final now = DateTime.now();
     if (sameDay(t, now)) return 'TODAY';
-    if (sameDay(t, DateTime(now.year, now.month, now.day - 1))) return 'YESTERDAY';
+    if (sameDay(t, DateTime(now.year, now.month, now.day - 1)))
+      return 'YESTERDAY';
     return DateFormat('d MMMM yyyy').format(t).toUpperCase();
   }
 
@@ -4443,7 +5324,9 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
         listenable: store,
         builder: (c, _) {
           final on = onSurf(c);
-          final items = store.inbox.where((n) => filter == 'all' || n.cat == filter).toList()
+          final items = store.inbox
+              .where((n) => filter == 'all' || n.cat == filter)
+              .toList()
             ..sort((a, b) => b.at.compareTo(a.at));
           final unread = store.unread;
           final children = <Widget>[];
@@ -4463,14 +5346,16 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
               ));
               last = g;
             }
-            children.add(NotifTile(key: ValueKey('n_${items[i].key}'), n: items[i], index: i));
+            children.add(NotifTile(
+                key: ValueKey('n_${items[i].key}'), n: items[i], index: i));
           }
           return Column(children: [
             SubHeader(
               title: 'Notifications',
               subtitle: unread == 0 ? 'All caught up' : '$unread unread',
               actions: [
-                GlassIconBtn(Icons.tune_rounded, () => openScreen(c, const NotificationSettingsPage())),
+                GlassIconBtn(Icons.tune_rounded,
+                    () => openScreen(c, const NotificationSettingsPage())),
               ],
             ),
             SizedBox(
@@ -4513,7 +5398,8 @@ class _NotificationCenterPageState extends State<NotificationCenterPage> {
                   ? ListView(
                       padding: const EdgeInsets.only(top: 20),
                       children: const [
-                        EmptyCard(Icons.notifications_none_rounded, 'Nothing here yet.\nYour reminders will show up as they arrive.'),
+                        EmptyCard(Icons.notifications_none_rounded,
+                            'Nothing here yet.\nYour reminders will show up as they arrive.'),
                       ],
                     )
                   : RevealList(
@@ -4544,7 +5430,8 @@ class NotifTile extends StatelessWidget {
       curve: Curves.easeOutCubic,
       builder: (ctx, v, child) => Opacity(
         opacity: v,
-        child: Transform.translate(offset: Offset(0, (1 - v) * 14), child: child),
+        child:
+            Transform.translate(offset: Offset(0, (1 - v) * 14), child: child),
       ),
       child: Dismissible(
         key: ValueKey(n.key),
@@ -4581,22 +5468,28 @@ class NotifTile extends StatelessWidget {
               ),
               const SizedBox(width: 14),
               Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(n.title,
-                      style: TextStyle(
-                          fontSize: 15.5,
-                          fontWeight: unread ? FontWeight.w800 : FontWeight.w600,
-                          color: on.withOpacity(unread ? 1 : 0.8))),
-                  const SizedBox(height: 2),
-                  Text(n.body, style: TextStyle(fontSize: 13, color: on.withOpacity(0.65))),
-                  const SizedBox(height: 8),
-                  Row(children: [
-                    Pill(catLabel(n.cat), col),
-                    const SizedBox(width: 8),
-                    Text(notifTime(n.at),
-                        style: TextStyle(fontSize: 12, color: on.withOpacity(0.55))),
-                  ]),
-                ]),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(n.title,
+                          style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight:
+                                  unread ? FontWeight.w800 : FontWeight.w600,
+                              color: on.withOpacity(unread ? 1 : 0.8))),
+                      const SizedBox(height: 2),
+                      Text(n.body,
+                          style: TextStyle(
+                              fontSize: 13, color: on.withOpacity(0.65))),
+                      const SizedBox(height: 8),
+                      Row(children: [
+                        Pill(catLabel(n.cat), col),
+                        const SizedBox(width: 8),
+                        Text(notifTime(n.at),
+                            style: TextStyle(
+                                fontSize: 12, color: on.withOpacity(0.55))),
+                      ]),
+                    ]),
               ),
               const SizedBox(width: 8),
               Padding(
@@ -4605,7 +5498,8 @@ class NotifTile extends StatelessWidget {
                   duration: const Duration(milliseconds: 250),
                   width: unread ? 10 : 0,
                   height: unread ? 10 : 0,
-                  decoration: const BoxDecoration(color: kAccent, shape: BoxShape.circle),
+                  decoration: const BoxDecoration(
+                      color: kAccent, shape: BoxShape.circle),
                 ),
               ),
             ]),
@@ -4638,7 +5532,8 @@ class NotificationSettingsPage extends StatelessWidget {
             page: 'ns',
             padding: const EdgeInsets.only(bottom: 40),
             children: [
-              const SubHeader(title: 'Reminder settings', subtitle: 'Choose what and when'),
+              const SubHeader(
+                  title: 'Reminder settings', subtitle: 'Choose what and when'),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
                 child: ValueListenableBuilder<bool>(
@@ -4654,22 +5549,33 @@ class NotificationSettingsPage extends StatelessWidget {
                           borderRadius: BorderRadius.circular(15),
                         ),
                         child: Icon(
-                          ok ? Icons.notifications_active_rounded : Icons.notifications_off_rounded,
+                          ok
+                              ? Icons.notifications_active_rounded
+                              : Icons.notifications_off_rounded,
                           color: ok ? kPresent : kBad,
                         ),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(ok ? 'Notifications are on' : 'Notifications are blocked',
-                              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: on)),
-                          Text(
-                            ok
-                                ? 'Reminders arrive even when the app is closed'
-                                : "Allow them in your phone's Settings > Apps > StudyFlow",
-                            style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6)),
-                          ),
-                        ]),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                  ok
+                                      ? 'Notifications are on'
+                                      : 'Notifications are blocked',
+                                  style: TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: on)),
+                              Text(
+                                ok
+                                    ? 'Reminders arrive even when the app is closed'
+                                    : "Allow them in your phone's Settings > Apps > StudyFlow",
+                                style: TextStyle(
+                                    fontSize: 12.5, color: on.withOpacity(0.6)),
+                              ),
+                            ]),
                       ),
                       const SizedBox(width: 8),
                       FilledButton.tonal(
@@ -4707,12 +5613,19 @@ class NotificationSettingsPage extends StatelessWidget {
                         ),
                         const SizedBox(width: 14),
                         Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(catLabel(cat),
-                                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: on)),
-                            Text(desc[cat]!,
-                                style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6))),
-                          ]),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(catLabel(cat),
+                                    style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w700,
+                                        color: on)),
+                                Text(desc[cat]!,
+                                    style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: on.withOpacity(0.6))),
+                              ]),
                         ),
                         Switch(
                           value: enabled,
@@ -4732,29 +5645,41 @@ class NotificationSettingsPage extends StatelessWidget {
                                   onTap: () async {
                                     final t = await showTimePicker(
                                       context: c,
-                                      initialTime: TimeOfDay(hour: mins ~/ 60, minute: mins % 60),
+                                      initialTime: TimeOfDay(
+                                          hour: mins ~/ 60, minute: mins % 60),
                                     );
-                                    if (t != null) store.setNotifTime(cat, t.hour * 60 + t.minute);
+                                    if (t != null)
+                                      store.setNotifTime(
+                                          cat, t.hour * 60 + t.minute);
                                   },
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 12),
                                     decoration: BoxDecoration(
                                       color: on.withOpacity(0.07),
                                       borderRadius: BorderRadius.circular(16),
                                     ),
                                     child: Row(children: [
-                                      Icon(Icons.schedule_rounded, size: 20, color: col),
+                                      Icon(Icons.schedule_rounded,
+                                          size: 20, color: col),
                                       const SizedBox(width: 10),
                                       Expanded(
                                         child: Text('Remind me at',
-                                            style: TextStyle(color: on.withOpacity(0.7))),
+                                            style: TextStyle(
+                                                color: on.withOpacity(0.7))),
                                       ),
                                       Text(
-                                        TimeOfDay(hour: mins ~/ 60, minute: mins % 60).format(c),
-                                        style: TextStyle(fontWeight: FontWeight.w800, color: on),
+                                        TimeOfDay(
+                                                hour: mins ~/ 60,
+                                                minute: mins % 60)
+                                            .format(c),
+                                        style: TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            color: on),
                                       ),
                                       const SizedBox(width: 6),
-                                      Icon(Icons.edit_rounded, size: 16, color: on.withOpacity(0.5)),
+                                      Icon(Icons.edit_rounded,
+                                          size: 16, color: on.withOpacity(0.5)),
                                     ]),
                                   ),
                                 ),
@@ -4779,7 +5704,6 @@ class NotificationSettingsPage extends StatelessWidget {
     );
   }
 }
-
 
 // ───────────────────────── motion system ─────────────────────────
 const kRevealDuration = Duration(milliseconds: 240);
@@ -4807,7 +5731,8 @@ class RevealScope extends StatefulWidget {
 class _RevealScopeState extends State<RevealScope> {
   final Set<String> _seen = {};
   @override
-  Widget build(BuildContext context) => _RevealData(seen: _seen, child: widget.child);
+  Widget build(BuildContext context) =>
+      _RevealData(seen: _seen, child: widget.child);
 }
 
 /// Fade + upward slide. Staggered when the item is on screen as the page opens,
@@ -4816,7 +5741,8 @@ class Reveal extends StatefulWidget {
   final String id;
   final int index;
   final Widget child;
-  Reveal({required this.id, this.index = 0, required this.child}) : super(key: ValueKey('rv_$id'));
+  Reveal({required this.id, this.index = 0, required this.child})
+      : super(key: ValueKey('rv_$id'));
   @override
   State<Reveal> createState() => _RevealState();
 }
@@ -4857,7 +5783,8 @@ class _RevealState extends State<Reveal> {
     if (top < h - 100) {
       _pos?.removeListener(_check);
       _seen?.add(widget.id);
-      final delay = _first ? (widget.index < 5 ? widget.index : 5) * kStaggerMs : 0;
+      final delay =
+          _first ? (widget.index < 5 ? widget.index : 5) * kStaggerMs : 0;
       if (delay == 0) {
         setState(() => _shown = true);
       } else {
@@ -4885,7 +5812,8 @@ class _RevealState extends State<Reveal> {
       curve: Curves.easeOutCubic,
       builder: (c, v, child) => Opacity(
         opacity: v,
-        child: Transform.translate(offset: Offset(0, (1 - v) * kRevealShift), child: child),
+        child: Transform.translate(
+            offset: Offset(0, (1 - v) * kRevealShift), child: child),
       ),
       child: widget.child,
     );
@@ -4908,7 +5836,8 @@ class RevealList extends StatelessWidget {
   final String page;
   final EdgeInsetsGeometry? padding;
   final List<Widget> children;
-  const RevealList({super.key, required this.page, this.padding, required this.children});
+  const RevealList(
+      {super.key, required this.page, this.padding, required this.children});
 
   @override
   Widget build(BuildContext context) {
@@ -4918,7 +5847,10 @@ class RevealList extends StatelessWidget {
         padding: padding,
         children: [
           for (var i = 0; i < children.length; i++)
-            Reveal(id: '$page/${_revealId(children[i], counts)}', index: i, child: children[i]),
+            Reveal(
+                id: '$page/${_revealId(children[i], counts)}',
+                index: i,
+                child: children[i]),
         ],
       ),
     );
@@ -4975,18 +5907,18 @@ class _AnimatedPageState extends State<AnimatedPage> {
         final incoming = child.key == ValueKey<int>(widget.index);
         final dx = 0.06 * _dir;
         final slide = SlideTransition(
-          position: Tween<Offset>(begin: Offset(incoming ? dx : -dx, 0), end: Offset.zero)
+          position: Tween<Offset>(
+                  begin: Offset(incoming ? dx : -dx, 0), end: Offset.zero)
               .animate(anim),
           child: child,
         );
         return FadeTransition(opacity: anim, child: slide);
       },
-      child: KeyedSubtree(key: ValueKey<int>(widget.index), child: widget.pages[widget.index]),
+      child: KeyedSubtree(
+          key: ValueKey<int>(widget.index), child: widget.pages[widget.index]),
     );
   }
 }
-
-
 
 // ───────────────────────── habits: states, progress, streak tracker ─────────────────────────
 enum HDay { inactive, complete, partial, missed, upcoming }
@@ -5008,7 +5940,8 @@ HDay habitDay(Habit h, DateTime d, DateTime today) {
   if (h.days.contains(k)) return HDay.complete;
   if ((h.progress[k] ?? 0) > 0) return HDay.partial;
   if (!h.isScheduledOn(d)) return HDay.inactive;
-  final c = h.created == null ? today : (DateTime.tryParse(h.created!) ?? today);
+  final c =
+      h.created == null ? today : (DateTime.tryParse(h.created!) ?? today);
   if (d.isBefore(dateOnly(c))) return HDay.inactive;
   if (d.isBefore(today)) return HDay.missed;
   return HDay.upcoming;
@@ -5017,18 +5950,24 @@ HDay habitDay(Habit h, DateTime d, DateTime today) {
 BoxDecoration squareDeco(HDay st, Color on) {
   switch (st) {
     case HDay.complete:
-      return BoxDecoration(color: kHabit, borderRadius: BorderRadius.circular(3.5));
+      return BoxDecoration(
+          color: kHabit, borderRadius: BorderRadius.circular(3.5));
     case HDay.partial:
-      return BoxDecoration(color: kPartial, borderRadius: BorderRadius.circular(3.5));
+      return BoxDecoration(
+          color: kPartial, borderRadius: BorderRadius.circular(3.5));
     case HDay.missed:
-      return BoxDecoration(color: kMissed.withOpacity(0.92), borderRadius: BorderRadius.circular(3.5));
+      return BoxDecoration(
+          color: kMissed.withOpacity(0.92),
+          borderRadius: BorderRadius.circular(3.5));
     case HDay.upcoming:
       return BoxDecoration(
         borderRadius: BorderRadius.circular(3.5),
         border: Border.all(color: on.withOpacity(0.3), width: 1.2),
       );
     case HDay.inactive:
-      return BoxDecoration(color: on.withOpacity(0.06), borderRadius: BorderRadius.circular(3.5));
+      return BoxDecoration(
+          color: on.withOpacity(0.06),
+          borderRadius: BorderRadius.circular(3.5));
   }
 }
 
@@ -5043,7 +5982,10 @@ class HabitsTodayCard extends StatelessWidget {
         final today = dateOnly(DateTime.now());
         final key = dayKey(today);
         final active = store.habits
-            .where((h) => h.isScheduledOn(today) || h.days.contains(key) || (h.progress[key] ?? 0) > 0)
+            .where((h) =>
+                h.isScheduledOn(today) ||
+                h.days.contains(key) ||
+                (h.progress[key] ?? 0) > 0)
             .toList();
         final total = active.length;
         var done = 0;
@@ -5054,10 +5996,13 @@ class HabitsTodayCard extends StatelessWidget {
             sum += 1;
           } else {
             final cn = h.progress[key] ?? 0;
-            if (cn > 0) sum += (cn / (h.target > 0 ? h.target : 1)).clamp(0.0, 1.0);
+            if (cn > 0)
+              sum += (cn / (h.target > 0 ? h.target : 1)).clamp(0.0, 1.0);
           }
         }
-        var pct = total == 0 ? (store.habits.isEmpty ? 0 : 100) : (sum * 100 / total).round();
+        var pct = total == 0
+            ? (store.habits.isEmpty ? 0 : 100)
+            : (sum * 100 / total).round();
         if (total > 0 && done < total && pct > 99) pct = 99;
         String msg;
         if (store.habits.isEmpty) {
@@ -5102,30 +6047,41 @@ class HabitsTodayCard extends StatelessWidget {
                   ),
                 ),
                 Text('$pct%',
-                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: on)),
+                    style: TextStyle(
+                        fontSize: 24, fontWeight: FontWeight.w800, color: on)),
               ]),
             ),
             const SizedBox(width: 18),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Habits Today',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: on)),
-                const SizedBox(height: 2),
-                Text(
-                    total == 0 && store.habits.isNotEmpty
-                        ? 'None scheduled today'
-                        : '$done/$total completed',
-                    style: TextStyle(fontSize: 13, color: on.withOpacity(0.6))),
-                const SizedBox(height: 10),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
-                  layoutBuilder: (cur, prev) => Stack(
-                    alignment: Alignment.centerLeft,
-                    children: [...prev, if (cur != null) cur],
-                  ),
-                  child: Pill(msg, kHabit, key: ValueKey(msg)),
-                ),
-              ]),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Habits Today',
+                        style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: on)),
+                    const SizedBox(height: 2),
+                    Text('Build consistency, one habit at a time.',
+                        style: TextStyle(
+                            fontSize: 12.5, color: on.withOpacity(0.6))),
+                    const SizedBox(height: 2),
+                    Text(
+                        total == 0 && store.habits.isNotEmpty
+                            ? 'None scheduled today'
+                            : '$done/$total completed',
+                        style: TextStyle(
+                            fontSize: 13, color: on.withOpacity(0.6))),
+                    const SizedBox(height: 10),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      layoutBuilder: (cur, prev) => Stack(
+                        alignment: Alignment.centerLeft,
+                        children: [...prev, if (cur != null) cur],
+                      ),
+                      child: Pill(msg, kHabit, key: ValueKey(msg)),
+                    ),
+                  ]),
             ),
           ]),
         );
@@ -5166,7 +6122,6 @@ class HabitReorderList extends StatelessWidget {
   }
 }
 
-
 void openHabitDetailPage(BuildContext context, Habit habit) {
   openScreen(context, HabitDetailPage(habitId: habit.id));
 }
@@ -5190,7 +6145,8 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
       builder: (context, _) {
         final matches = store.habits.where((h) => h.id == widget.habitId);
         if (matches.isEmpty) {
-          return screenFrame(context, const Center(child: Text('This habit is no longer available.')));
+          return screenFrame(context,
+              const Center(child: Text('This habit is no longer available.')));
         }
         final habit = matches.first;
         final on = onSurf(context);
@@ -5199,115 +6155,152 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
         final remLabel = habit.reminderEnabled && remMin != null
             ? TimeOfDay(hour: remMin ~/ 60, minute: remMin % 60).format(context)
             : null;
-        return screenFrame(context, Column(children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
-            child: Row(children: [
-              GlassIconBtn(Icons.arrow_back_ios_new_rounded, () => Navigator.of(context).pop()),
-              const SizedBox(width: 14),
-              Container(
-                width: 44, height: 44, alignment: Alignment.center,
-                decoration: BoxDecoration(color: kHabit.withOpacity(0.16), borderRadius: BorderRadius.circular(14)),
-                child: Icon(habitIconData(habit.iconKey), color: kHabit, size: 23),
-              ),
-              const SizedBox(width: 12),
-              Expanded(child: Text(habit.name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: on))),
-              IconButton(
-                tooltip: 'Edit habit',
-                onPressed: () => showHabitSheet(context, habit: habit),
-                icon: Icon(Icons.edit_rounded, color: on.withOpacity(0.72)),
-              ),
-            ]),
-          ),
-          Expanded(child: ListView(padding: const EdgeInsets.fromLTRB(16, 2, 16, 28), children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Wrap(spacing: 8, runSpacing: 6, children: [
-                Pill(habit.scheduleSummary, kAccent),
-                Pill(habit.targetSummary, kHabit),
-                if (remLabel != null) Pill('Reminder · $remLabel', kWarn),
-              ]),
-            ),
-            if (!habit.isBinary) ...[
-              Glass(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        return screenFrame(
+            context,
+            Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
                 child: Row(children: [
-                  Expanded(child: HabitProgressBar(habit: habit)),
+                  GlassIconBtn(Icons.arrow_back_ios_new_rounded,
+                      () => Navigator.of(context).pop()),
+                  const SizedBox(width: 14),
+                  Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                        color: kHabit.withOpacity(0.16),
+                        borderRadius: BorderRadius.circular(14)),
+                    child: Icon(habitIconData(habit.iconKey),
+                        color: kHabit, size: 23),
+                  ),
                   const SizedBox(width: 12),
-                  HabitCompletionButton(habit: habit, size: 42),
+                  Expanded(
+                      child: Text(habit.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w800,
+                              color: on))),
+                  IconButton(
+                    tooltip: 'Edit habit',
+                    onPressed: () => showHabitSheet(context, habit: habit),
+                    icon: Icon(Icons.edit_rounded, color: on.withOpacity(0.72)),
+                  ),
                 ]),
               ),
-              const SizedBox(height: 10),
-            ],
-            Row(children: [
-              const Expanded(child: SectionTitle('Calendar')),
-              Text(editing ? 'Editing' : 'View only', style: TextStyle(fontSize: 11, color: editing ? kHabit : on.withOpacity(0.5), fontWeight: FontWeight.w700)),
-            ]),
-            HabitCalendarHeatmap(
-              habit: habit,
-              editing: editing,
-              onDateTap: (date) => _editDate(context, habit, date),
-            ),
-            const SizedBox(height: 8),
-            Center(child: TextButton.icon(
-              onPressed: () => setState(() => editing = !editing),
-              icon: Icon(editing ? Icons.check_rounded : Icons.edit_calendar_rounded, size: 18),
-              label: Text(editing ? 'Done' : 'Edit'),
-              style: TextButton.styleFrom(foregroundColor: kAccent),
-            )),
-            const SizedBox(height: 12),
-            Row(children: [
-              const Expanded(child: SectionTitle('History')),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                tooltip: 'Previous ${historyPeriod.toLowerCase()}',
-                onPressed: () => setState(() => historyAnchor = _shiftHistory(historyAnchor, historyPeriod, -1)),
-                icon: const Icon(Icons.chevron_left_rounded),
-              ),
-              PopupMenuButton<String>(
-                padding: EdgeInsets.zero,
-                onSelected: (value) => setState(() {
-                  historyPeriod = value;
-                  historyAnchor = _periodStart(DateTime.now(), value);
-                }),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'Week', child: Text('Week')),
-                  PopupMenuItem(value: 'Month', child: Text('Month')),
-                  PopupMenuItem(value: 'Quarter', child: Text('Quarter')),
-                  PopupMenuItem(value: 'Year', child: Text('Year')),
-                ],
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text(_historyLabel(historyAnchor, historyPeriod),
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: on)),
-                    Icon(Icons.arrow_drop_down_rounded, size: 16, color: on.withOpacity(0.65)),
-                  ]),
-                ),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                tooltip: 'Next ${historyPeriod.toLowerCase()}',
-                onPressed: () => setState(() => historyAnchor = _shiftHistory(historyAnchor, historyPeriod, 1)),
-                icon: const Icon(Icons.chevron_right_rounded),
-              ),
-            ]),
-            AnimatedSwitcher(
-              duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              child: HabitHistoryChart(
-                key: ValueKey(
-                  '$historyPeriod|${dayKey(historyAnchor)}|${habit.days.join(",")}|${habit.progress.entries.map((e) => "${e.key}:${e.value}").join(",")}',
-                ),
-                habit: habit,
-                period: historyPeriod,
-                selectedMonth: historyAnchor,
-              ),
-            ),
-          ])),
-        ]));
+              Expanded(
+                  child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 28),
+                      children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Wrap(spacing: 8, runSpacing: 6, children: [
+                        Pill(habit.scheduleSummary, kAccent),
+                        Pill(habit.targetSummary, kHabit),
+                        if (remLabel != null)
+                          Pill('Reminder · $remLabel', kWarn),
+                      ]),
+                    ),
+                    if (!habit.isBinary) ...[
+                      Glass(
+                        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                        child: Row(children: [
+                          Expanded(child: HabitProgressBar(habit: habit)),
+                          const SizedBox(width: 12),
+                          HabitCompletionButton(habit: habit, size: 42),
+                        ]),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    Row(children: [
+                      const Expanded(child: SectionTitle('Calendar')),
+                      Text(editing ? 'Editing' : 'View only',
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: editing ? kHabit : on.withOpacity(0.5),
+                              fontWeight: FontWeight.w700)),
+                    ]),
+                    HabitCalendarHeatmap(
+                      habit: habit,
+                      editing: editing,
+                      onDateTap: (date) => _editDate(context, habit, date),
+                    ),
+                    const SizedBox(height: 8),
+                    Center(
+                        child: TextButton.icon(
+                      onPressed: () => setState(() => editing = !editing),
+                      icon: Icon(
+                          editing
+                              ? Icons.check_rounded
+                              : Icons.edit_calendar_rounded,
+                          size: 18),
+                      label: Text(editing ? 'Done' : 'Edit'),
+                      style: TextButton.styleFrom(foregroundColor: kAccent),
+                    )),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      const Expanded(child: SectionTitle('History')),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Previous ${historyPeriod.toLowerCase()}',
+                        onPressed: () => setState(() => historyAnchor =
+                            _shiftHistory(historyAnchor, historyPeriod, -1)),
+                        icon: const Icon(Icons.chevron_left_rounded),
+                      ),
+                      PopupMenuButton<String>(
+                        padding: EdgeInsets.zero,
+                        onSelected: (value) => setState(() {
+                          historyPeriod = value;
+                          historyAnchor = _periodStart(DateTime.now(), value);
+                        }),
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'Week', child: Text('Week')),
+                          PopupMenuItem(value: 'Month', child: Text('Month')),
+                          PopupMenuItem(
+                              value: 'Quarter', child: Text('Quarter')),
+                          PopupMenuItem(value: 'Year', child: Text('Year')),
+                        ],
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 2, vertical: 8),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Text(_historyLabel(historyAnchor, historyPeriod),
+                                style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: on)),
+                            Icon(Icons.arrow_drop_down_rounded,
+                                size: 16, color: on.withOpacity(0.65)),
+                          ]),
+                        ),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Next ${historyPeriod.toLowerCase()}',
+                        onPressed: () => setState(() => historyAnchor =
+                            _shiftHistory(historyAnchor, historyPeriod, 1)),
+                        icon: const Icon(Icons.chevron_right_rounded),
+                      ),
+                    ]),
+                    AnimatedSwitcher(
+                      duration: reduce
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      child: HabitHistoryChart(
+                        key: ValueKey(
+                          '$historyPeriod|${dayKey(historyAnchor)}|${habit.days.join(",")}|${habit.progress.entries.map((e) => "${e.key}:${e.value}").join(",")}',
+                        ),
+                        habit: habit,
+                        period: historyPeriod,
+                        selectedMonth: historyAnchor,
+                      ),
+                    ),
+                  ])),
+            ]));
       },
     );
   }
@@ -5315,14 +6308,16 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
   DateTime _periodStart(DateTime date, String period) {
     final d = dateOnly(date);
     if (period == 'Week') return addDays(d, -(d.weekday - 1));
-    if (period == 'Quarter') return DateTime(d.year, ((d.month - 1) ~/ 3) * 3 + 1);
+    if (period == 'Quarter')
+      return DateTime(d.year, ((d.month - 1) ~/ 3) * 3 + 1);
     if (period == 'Year') return DateTime(d.year);
     return DateTime(d.year, d.month);
   }
 
   DateTime _shiftHistory(DateTime anchor, String period, int amount) {
     if (period == 'Week') return addDays(anchor, 7 * amount);
-    if (period == 'Quarter') return DateTime(anchor.year, anchor.month + 3 * amount);
+    if (period == 'Quarter')
+      return DateTime(anchor.year, anchor.month + 3 * amount);
     if (period == 'Year') return DateTime(anchor.year + amount);
     return DateTime(anchor.year, anchor.month + amount);
   }
@@ -5336,12 +6331,14 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
       }
       return '${DateFormat('d MMM').format(start)}–${DateFormat('d MMM yyyy').format(end)}';
     }
-    if (period == 'Quarter') return 'Q${((anchor.month - 1) ~/ 3) + 1} ${anchor.year}';
+    if (period == 'Quarter')
+      return 'Q${((anchor.month - 1) ~/ 3) + 1} ${anchor.year}';
     if (period == 'Year') return '${anchor.year}';
     return DateFormat('MMM yyyy').format(anchor);
   }
 
-  Future<void> _editDate(BuildContext context, Habit habit, DateTime date) async {
+  Future<void> _editDate(
+      BuildContext context, Habit habit, DateTime date) async {
     if (dateOnly(date).isAfter(dateOnly(DateTime.now()))) return;
     final on = onSurf(context);
     await showDialog<void>(
@@ -5354,23 +6351,49 @@ class _HabitDetailPageState extends State<HabitDetailPage> {
           padding: EdgeInsets.zero,
           opacity: isDark(dialogContext) ? 0.22 : 0.94,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Padding(padding: const EdgeInsets.fromLTRB(20, 24, 20, 22), child: Column(children: [
-              Text('Notes', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: on)),
-              const SizedBox(height: 5),
-              Text(DateFormat('EEE, d MMM yyyy').format(date), style: TextStyle(fontSize: 12, color: on.withOpacity(0.55))),
-            ])),
+            Padding(
+                padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
+                child: Column(children: [
+                  Text('Notes',
+                      style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: on)),
+                  const SizedBox(height: 5),
+                  Text(DateFormat('EEE, d MMM yyyy').format(date),
+                      style:
+                          TextStyle(fontSize: 12, color: on.withOpacity(0.55))),
+                ])),
             Divider(height: 1, color: on.withOpacity(0.12)),
             Row(children: [
-              Expanded(child: InkWell(
-                borderRadius: const BorderRadius.only(bottomLeft: Radius.circular(24)),
-                onTap: () { store.setHabitDay(habit, date, true); Navigator.pop(dialogContext); },
-                child: const SizedBox(height: 68, child: Center(child: Icon(Icons.check_rounded, color: kHabit, size: 30))),
+              Expanded(
+                  child: InkWell(
+                borderRadius:
+                    const BorderRadius.only(bottomLeft: Radius.circular(24)),
+                onTap: () {
+                  store.setHabitDay(habit, date, true);
+                  Navigator.pop(dialogContext);
+                },
+                child: const SizedBox(
+                    height: 68,
+                    child: Center(
+                        child: Icon(Icons.check_rounded,
+                            color: kHabit, size: 30))),
               )),
               Container(width: 1, height: 68, color: on.withOpacity(0.12)),
-              Expanded(child: InkWell(
-                borderRadius: const BorderRadius.only(bottomRight: Radius.circular(24)),
-                onTap: () { store.setHabitDay(habit, date, false); Navigator.pop(dialogContext); },
-                child: SizedBox(height: 68, child: Center(child: Icon(Icons.close_rounded, color: on.withOpacity(0.55), size: 30))),
+              Expanded(
+                  child: InkWell(
+                borderRadius:
+                    const BorderRadius.only(bottomRight: Radius.circular(24)),
+                onTap: () {
+                  store.setHabitDay(habit, date, false);
+                  Navigator.pop(dialogContext);
+                },
+                child: SizedBox(
+                    height: 68,
+                    child: Center(
+                        child: Icon(Icons.close_rounded,
+                            color: on.withOpacity(0.55), size: 30))),
               )),
             ]),
           ]),
@@ -5384,7 +6407,11 @@ class HabitCalendarHeatmap extends StatefulWidget {
   final Habit habit;
   final bool editing;
   final ValueChanged<DateTime> onDateTap;
-  const HabitCalendarHeatmap({super.key, required this.habit, required this.editing, required this.onDateTap});
+  const HabitCalendarHeatmap(
+      {super.key,
+      required this.habit,
+      required this.editing,
+      required this.onDateTap});
 
   @override
   State<HabitCalendarHeatmap> createState() => _HabitCalendarHeatmapState();
@@ -5414,7 +6441,8 @@ class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
   void _shiftMonth(int delta) {
     setState(() {
       _monthDir = delta >= 0 ? 1 : -1;
-      _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month + delta);
+      _selectedMonth =
+          DateTime(_selectedMonth.year, _selectedMonth.month + delta);
     });
   }
 
@@ -5435,7 +6463,8 @@ class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
           ),
           Expanded(
             child: AnimatedSwitcher(
-              duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
+              duration:
+                  reduce ? Duration.zero : const Duration(milliseconds: 200),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               transitionBuilder: (child, anim) => FadeTransition(
@@ -5443,9 +6472,11 @@ class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
                 child: child,
               ),
               child: Center(
-                key: ValueKey('cal_hdr_${_selectedMonth.year}_${_selectedMonth.month}'),
+                key: ValueKey(
+                    'cal_hdr_${_selectedMonth.year}_${_selectedMonth.month}'),
                 child: Text(DateFormat('MMMM yyyy').format(_selectedMonth),
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: on)),
+                    style: TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w800, color: on)),
               ),
             ),
           ),
@@ -5463,8 +6494,10 @@ class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
           child: widget.editing
               ? Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: Text('Select a past or current date to update its status.',
-                    style: TextStyle(fontSize: 11, color: on.withOpacity(0.58))),
+                  child: Text(
+                      'Select a past or current date to update its status.',
+                      style:
+                          TextStyle(fontSize: 11, color: on.withOpacity(0.58))),
                 )
               : const SizedBox(width: double.infinity),
         ),
@@ -5474,7 +6507,8 @@ class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
           alignment: Alignment.topCenter,
           clipBehavior: Clip.hardEdge,
           child: AnimatedSwitcher(
-            duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
+            duration:
+                reduce ? Duration.zero : const Duration(milliseconds: 220),
             switchInCurve: Curves.easeOutCubic,
             switchOutCurve: Curves.easeInCubic,
             layoutBuilder: (currentChild, previousChildren) => Stack(
@@ -5488,18 +6522,23 @@ class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
             ),
             transitionBuilder: (child, anim) {
               if (reduce) return child;
-              final isIncoming = child.key == ValueKey('cal_${_selectedMonth.year}_${_selectedMonth.month}');
+              final isIncoming = child.key ==
+                  ValueKey(
+                      'cal_${_selectedMonth.year}_${_selectedMonth.month}');
               final offsetX = (isIncoming ? 0.05 : -0.05) * _monthDir;
               return FadeTransition(
                 opacity: anim,
                 child: SlideTransition(
-                  position: Tween<Offset>(begin: Offset(offsetX, 0), end: Offset.zero).animate(anim),
+                  position:
+                      Tween<Offset>(begin: Offset(offsetX, 0), end: Offset.zero)
+                          .animate(anim),
                   child: child,
                 ),
               );
             },
             child: KeyedSubtree(
-              key: ValueKey('cal_${_selectedMonth.year}_${_selectedMonth.month}'),
+              key: ValueKey(
+                  'cal_${_selectedMonth.year}_${_selectedMonth.month}'),
               child: _month(context, _selectedMonth, now, on, reduce),
             ),
           ),
@@ -5508,7 +6547,8 @@ class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
     );
   }
 
-  Widget _month(BuildContext context, DateTime month, DateTime today, Color on, bool reduce) {
+  Widget _month(BuildContext context, DateTime month, DateTime today, Color on,
+      bool reduce) {
     final first = DateTime(month.year, month.month, 1);
     final offset = first.weekday - 1;
     final count = DateUtils.getDaysInMonth(month.year, month.month);
@@ -5525,7 +6565,10 @@ class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
                 height: 25,
                 child: Center(
                   child: Text(label,
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: on.withOpacity(0.48))),
+                      style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: on.withOpacity(0.48))),
                 ),
               ),
           ]),
@@ -5534,7 +6577,8 @@ class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(7, (weekday) {
                 final day = week * 7 + weekday - offset + 1;
-                if (day < 1 || day > count) return SizedBox(width: cellSize, height: cellSize);
+                if (day < 1 || day > count)
+                  return SizedBox(width: cellSize, height: cellSize);
                 final date = DateTime(month.year, month.month, day);
                 final k = dayKey(date);
                 final future = date.isAfter(today);
@@ -5546,7 +6590,8 @@ class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
                     ? kHabit
                     : (partial
                         ? kPartial.withOpacity(0.28)
-                        : on.withOpacity(future ? 0.025 : (scheduled ? 0.075 : 0.03)));
+                        : on.withOpacity(
+                            future ? 0.025 : (scheduled ? 0.075 : 0.03)));
                 return SizedBox(
                   width: cellSize,
                   height: cellSize,
@@ -5556,9 +6601,13 @@ class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
                       color: Colors.transparent,
                       child: InkWell(
                         borderRadius: BorderRadius.circular(9),
-                        onTap: widget.editing && !future ? () => widget.onDateTap(date) : null,
+                        onTap: widget.editing && !future
+                            ? () => widget.onDateTap(date)
+                            : null,
                         child: AnimatedContainer(
-                          duration: reduce ? Duration.zero : const Duration(milliseconds: 160),
+                          duration: reduce
+                              ? Duration.zero
+                              : const Duration(milliseconds: 160),
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: fill,
@@ -5578,12 +6627,16 @@ class _HabitCalendarHeatmapState extends State<HabitCalendarHeatmap> {
                             '$day',
                             style: TextStyle(
                               fontSize: 11,
-                              fontWeight: done || isToday || partial ? FontWeight.w800 : FontWeight.w500,
+                              fontWeight: done || isToday || partial
+                                  ? FontWeight.w800
+                                  : FontWeight.w500,
                               color: done
                                   ? Colors.white
                                   : (partial
                                       ? on
-                                      : on.withOpacity(future ? 0.22 : (scheduled ? 0.72 : 0.36))),
+                                      : on.withOpacity(future
+                                          ? 0.22
+                                          : (scheduled ? 0.72 : 0.36))),
                             ),
                           ),
                         ),
@@ -5625,14 +6678,16 @@ class HabitHistoryReport {
   });
 }
 
-HabitHistoryReport computeHabitHistory(Habit habit, String period, [DateTime? selectedPeriod]) {
+HabitHistoryReport computeHabitHistory(Habit habit, String period,
+    [DateTime? selectedPeriod]) {
   final dates = <DateTime>{};
   for (final raw in habit.days) {
     final parsed = DateTime.tryParse(raw);
     if (parsed != null) dates.add(dateOnly(parsed));
   }
   final now = dateOnly(DateTime.now());
-  final anchor = dateOnly(selectedPeriod ?? DateTime(now.year, now.month, period == 'Week' ? now.day : 1));
+  final anchor = dateOnly(selectedPeriod ??
+      DateTime(now.year, now.month, period == 'Week' ? now.day : 1));
   final target = habit.target > 0 ? habit.target : 1;
 
   late final DateTime start;
@@ -5646,8 +6701,11 @@ HabitHistoryReport computeHabitHistory(Habit habit, String period, [DateTime? se
       final day = addDays(start, i);
       final done = dates.contains(day);
       final prog = done ? 0 : (habit.progress[dayKey(day)] ?? 0);
-      final partial = (!done && prog > 0) ? (prog / target).clamp(0.08, 0.96).toDouble() : 0.0;
-      return _HabitBucket(DateFormat('E d').format(day), done ? 1 : 0, partialRatio: partial);
+      final partial = (!done && prog > 0)
+          ? (prog / target).clamp(0.08, 0.96).toDouble()
+          : 0.0;
+      return _HabitBucket(DateFormat('E d').format(day), done ? 1 : 0,
+          partialRatio: partial);
     });
   } else if (period == 'Month') {
     start = DateTime(anchor.year, anchor.month, 1);
@@ -5657,7 +6715,9 @@ HabitHistoryReport computeHabitHistory(Habit habit, String period, [DateTime? se
       final day = DateTime(start.year, start.month, i + 1);
       final done = dates.contains(day);
       final prog = done ? 0 : (habit.progress[dayKey(day)] ?? 0);
-      final partial = (!done && prog > 0) ? (prog / target).clamp(0.08, 0.96).toDouble() : 0.0;
+      final partial = (!done && prog > 0)
+          ? (prog / target).clamp(0.08, 0.96).toDouble()
+          : 0.0;
       return _HabitBucket('${i + 1}', done ? 1 : 0, partialRatio: partial);
     });
   } else if (period == 'Quarter') {
@@ -5666,7 +6726,9 @@ HabitHistoryReport computeHabitHistory(Habit habit, String period, [DateTime? se
     end = DateTime(anchor.year, qStartMonth + 3, 0);
     buckets = List.generate(3, (i) {
       final month = DateTime(start.year, start.month + i, 1);
-      final value = dates.where((d) => d.year == month.year && d.month == month.month).length;
+      final value = dates
+          .where((d) => d.year == month.year && d.month == month.month)
+          .length;
       return _HabitBucket(DateFormat('MMM').format(month), value);
     });
   } else {
@@ -5674,7 +6736,9 @@ HabitHistoryReport computeHabitHistory(Habit habit, String period, [DateTime? se
     end = DateTime(anchor.year, 12, 31);
     buckets = List.generate(12, (i) {
       final month = DateTime(start.year, i + 1, 1);
-      final value = dates.where((d) => d.year == month.year && d.month == month.month).length;
+      final value = dates
+          .where((d) => d.year == month.year && d.month == month.month)
+          .length;
       return _HabitBucket(DateFormat('MMM').format(month), value);
     });
   }
@@ -5701,14 +6765,19 @@ HabitHistoryReport computeHabitHistory(Habit habit, String period, [DateTime? se
   );
 }
 
-List<_HabitBucket> _habitBuckets(Habit habit, String period, [DateTime? selectedPeriod]) =>
+List<_HabitBucket> _habitBuckets(Habit habit, String period,
+        [DateTime? selectedPeriod]) =>
     computeHabitHistory(habit, period, selectedPeriod).buckets;
 
 class HabitHistoryChart extends StatelessWidget {
   final Habit habit;
   final String period;
   final DateTime? selectedMonth;
-  const HabitHistoryChart({super.key, required this.habit, required this.period, this.selectedMonth});
+  const HabitHistoryChart(
+      {super.key,
+      required this.habit,
+      required this.period,
+      this.selectedMonth});
   @override
   Widget build(BuildContext context) {
     final report = computeHabitHistory(habit, period, selectedMonth);
@@ -5717,70 +6786,88 @@ class HabitHistoryChart extends StatelessWidget {
     final reduce = MediaQuery.disableAnimationsOf(context);
     final maxValue = buckets.fold<int>(0, (m, b) => m > b.value ? m : b.value);
     final denom = habit.isEveryDay ? report.totalDays : report.scheduledDays;
-    final pct = denom > 0 ? ((report.totalCompleted * 100) / denom).round().clamp(0, 100) : 0;
+    final pct = denom > 0
+        ? ((report.totalCompleted * 100) / denom).round().clamp(0, 100)
+        : 0;
     final summaryText =
         '${report.totalCompleted} ${report.totalCompleted == 1 ? 'day' : 'days'} completed';
-    final rateText = denom > 0 ? '$pct% of $denom ${habit.isEveryDay ? 'days' : 'scheduled'}' : 'No scheduled days';
+    final rateText = denom > 0
+        ? '$pct% of $denom ${habit.isEveryDay ? 'days' : 'scheduled'}'
+        : 'No scheduled days';
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Glass(padding: const EdgeInsets.fromLTRB(12, 14, 12, 14), child: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-          child: Row(children: [
-            Expanded(
-              child: Text(summaryText,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: on)),
+      child: Glass(
+          padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+          child: Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+              child: Row(children: [
+                Expanded(
+                  child: Text(summaryText,
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: on)),
+                ),
+                Text(rateText,
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: on.withOpacity(0.58))),
+              ]),
             ),
-            Text(rateText,
-                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: on.withOpacity(0.58))),
-          ]),
-        ),
-        if (report.totalCompleted == 0 && !report.hasPartial)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              habit.days.isEmpty
-                  ? 'No completed days recorded yet.'
-                  : 'No activity recorded in this ${period.toLowerCase()}.',
-              style: TextStyle(fontSize: 12, color: on.withOpacity(0.58)),
-            ),
-          ),
-        SizedBox(
-          height: 205,
-          child: LayoutBuilder(builder: (context, constraints) {
-            final minBarWidth = period == 'Month' ? 18.0 : 32.0;
-            final contentWidth = math.max(constraints.maxWidth, buckets.length * minBarWidth).toDouble();
-            return SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: contentWidth,
-                height: 205,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: reduce ? 1 : 0, end: 1),
-                  duration: reduce ? Duration.zero : const Duration(milliseconds: 300),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, t, _) => CustomPaint(
-                    painter: _HabitBarsPainter(
-                      buckets,
-                      maxValue,
-                      kHabit,
-                      kPartial,
-                      on.withOpacity(0.12),
-                      on.withOpacity(0.62),
-                      t,
-                    ),
-                  ),
+            if (report.totalCompleted == 0 && !report.hasPartial)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  habit.days.isEmpty
+                      ? 'No completed days recorded yet.'
+                      : 'No activity recorded in this ${period.toLowerCase()}.',
+                  style: TextStyle(fontSize: 12, color: on.withOpacity(0.58)),
                 ),
               ),
-            );
-          }),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          period == 'Week' || period == 'Month' ? 'Daily completions' : 'Monthly completions',
-          style: TextStyle(fontSize: 11, color: on.withOpacity(0.52)),
-        ),
-      ])),
+            SizedBox(
+              height: 205,
+              child: LayoutBuilder(builder: (context, constraints) {
+                final minBarWidth = period == 'Month' ? 18.0 : 32.0;
+                final contentWidth = math
+                    .max(constraints.maxWidth, buckets.length * minBarWidth)
+                    .toDouble();
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: contentWidth,
+                    height: 205,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(begin: reduce ? 1 : 0, end: 1),
+                      duration: reduce
+                          ? Duration.zero
+                          : const Duration(milliseconds: 300),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, t, _) => CustomPaint(
+                        painter: _HabitBarsPainter(
+                          buckets,
+                          maxValue,
+                          kHabit,
+                          kPartial,
+                          on.withOpacity(0.12),
+                          on.withOpacity(0.62),
+                          t,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              period == 'Week' || period == 'Month'
+                  ? 'Daily completions'
+                  : 'Monthly completions',
+              style: TextStyle(fontSize: 11, color: on.withOpacity(0.52)),
+            ),
+          ])),
     );
   }
 }
@@ -5802,8 +6889,11 @@ class _HabitBarsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const left = 24.0, right = 8.0, top = 22.0, bottom = 42.0;
-    final chart = Rect.fromLTRB(left, top, size.width - right, size.height - bottom);
-    final grid = Paint()..color = gridColor..strokeWidth = 1;
+    final chart =
+        Rect.fromLTRB(left, top, size.width - right, size.height - bottom);
+    final grid = Paint()
+      ..color = gridColor
+      ..strokeWidth = 1;
     final bars = Paint()..color = barColor;
     final partialPaint = Paint()..color = partialColor;
     final maxScale = math.max(1, maxValue);
@@ -5813,13 +6903,16 @@ class _HabitBarsPainter extends CustomPainter {
     }
     void drawAxisTick(String text, double y) {
       final tp = TextPainter(
-        text: TextSpan(text: text, style: TextStyle(color: labelColor, fontSize: 9.5)),
+        text: TextSpan(
+            text: text, style: TextStyle(color: labelColor, fontSize: 9.5)),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, Offset(left - tp.width - 5, y - tp.height / 2));
     }
+
     drawAxisTick('$maxScale', chart.top);
-    if (maxScale >= 2) drawAxisTick('${(maxScale / 2).round()}', chart.top + chart.height / 2);
+    if (maxScale >= 2)
+      drawAxisTick('${(maxScale / 2).round()}', chart.top + chart.height / 2);
     drawAxisTick('0', chart.bottom);
 
     if (buckets.isEmpty) return;
@@ -5843,24 +6936,32 @@ class _HabitBarsPainter extends CustomPainter {
         final label = TextPainter(
           text: TextSpan(
             text: '${bucket.value}',
-            style: TextStyle(color: barColor, fontSize: 10, fontWeight: FontWeight.w800),
+            style: TextStyle(
+                color: barColor, fontSize: 10, fontWeight: FontWeight.w800),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
         label.paint(
           canvas,
-          Offset(chart.left + slot * i + (slot - label.width) / 2, chart.bottom - height - label.height - 4),
+          Offset(chart.left + slot * i + (slot - label.width) / 2,
+              chart.bottom - height - label.height - 4),
         );
       }
       final xLabel = TextPainter(
-        text: TextSpan(text: bucket.label, style: TextStyle(color: labelColor, fontSize: 9)),
+        text: TextSpan(
+            text: bucket.label,
+            style: TextStyle(color: labelColor, fontSize: 9)),
         textAlign: TextAlign.center,
         textDirection: TextDirection.ltr,
         maxLines: 2,
       )..layout(maxWidth: slot);
-      xLabel.paint(canvas, Offset(chart.left + slot * i + (slot - xLabel.width) / 2, chart.bottom + 7));
+      xLabel.paint(
+          canvas,
+          Offset(chart.left + slot * i + (slot - xLabel.width) / 2,
+              chart.bottom + 7));
     }
   }
+
   @override
   bool shouldRepaint(covariant _HabitBarsPainter old) =>
       old.buckets != buckets ||
@@ -5886,65 +6987,78 @@ Future<void> showHabitDetails(BuildContext context, Habit h) {
           radius: 30,
           opacity: isDark(ctx) ? 0.18 : 0.9,
           padding: const EdgeInsets.all(22),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Container(
-                width: 56,
-                height: 56,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: kHabit.withOpacity(0.18),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Icon(habitIconData(h.iconKey), size: 28, color: kHabit),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(h.name,
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: on)),
-                  if (since != null)
-                    Text('Tracking since ${DateFormat("d MMM yyyy").format(since)}',
-                        style: TextStyle(fontSize: 13, color: on.withOpacity(0.6))),
-                ]),
-              ),
-            ]),
-            const SizedBox(height: 18),
-            Row(children: [
-              Expanded(child: MiniStat('${streak(h)}', 'Day streak', kWarn)),
-              const SizedBox(width: 10),
-              Expanded(child: MiniStat('${h.days.length}', 'Days done', kHabit)),
-            ]),
-            const SizedBox(height: 18),
-            Row(children: [
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    showHabitSheet(context, habit: h);
-                  },
-                  icon: const Icon(Icons.edit_rounded, size: 18),
-                  label: const Text('Edit'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: kBad,
-                    side: BorderSide(color: kBad.withOpacity(0.5)),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Container(
+                    width: 56,
+                    height: 56,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: kHabit.withOpacity(0.18),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child:
+                        Icon(habitIconData(h.iconKey), size: 28, color: kHabit),
                   ),
-                  onPressed: () async {
-                    if (await confirmAndDeleteHabit(ctx, h)) {
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    }
-                  },
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                  label: const Text('Delete'),
-                ),
-              ),
-            ]),
-          ]),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(h.name,
+                              style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                  color: on)),
+                          if (since != null)
+                            Text(
+                                'Tracking since ${DateFormat("d MMM yyyy").format(since)}',
+                                style: TextStyle(
+                                    fontSize: 13, color: on.withOpacity(0.6))),
+                        ]),
+                  ),
+                ]),
+                const SizedBox(height: 18),
+                Row(children: [
+                  Expanded(
+                      child: MiniStat('${streak(h)}', 'Day streak', kWarn)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                      child: MiniStat('${h.days.length}', 'Days done', kHabit)),
+                ]),
+                const SizedBox(height: 18),
+                Row(children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        showHabitSheet(context, habit: h);
+                      },
+                      icon: const Icon(Icons.edit_rounded, size: 18),
+                      label: const Text('Edit'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: kBad,
+                        side: BorderSide(color: kBad.withOpacity(0.5)),
+                      ),
+                      onPressed: () async {
+                        if (await confirmAndDeleteHabit(ctx, h)) {
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        }
+                      },
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                      label: const Text('Delete'),
+                    ),
+                  ),
+                ]),
+              ]),
         ),
       );
     },
@@ -5965,57 +7079,66 @@ Future<void> showAssignmentDetails(BuildContext context, Assignment a) {
           radius: 30,
           opacity: isDark(ctx) ? 0.18 : 0.9,
           padding: const EdgeInsets.all(22),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Pill(a.type, c),
-              const SizedBox(width: 8),
-              Pill(a.done ? 'Completed' : rel(a.date), a.done ? kHabit : kAccent),
-            ]),
-            const SizedBox(height: 14),
-            Text(a.title, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: on)),
-            if (a.subject.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(a.subject, style: TextStyle(fontSize: 14, color: on.withOpacity(0.65))),
-              ),
-            const SizedBox(height: 16),
-            Row(children: [
-              Icon(Icons.event_rounded, size: 18, color: c),
-              const SizedBox(width: 8),
-              Text(DateFormat('EEEE, d MMMM yyyy').format(a.date),
-                  style: TextStyle(fontSize: 14, color: on.withOpacity(0.8))),
-            ]),
-            const SizedBox(height: 20),
-            Row(children: [
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    showAssignmentSheet(context, a: a);
-                  },
-                  icon: const Icon(Icons.edit_rounded, size: 18),
-                  label: const Text('Edit'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: kBad,
-                    side: BorderSide(color: kBad.withOpacity(0.5)),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Pill(a.type, c),
+                  const SizedBox(width: 8),
+                  Pill(a.done ? 'Completed' : rel(a.date),
+                      a.done ? kHabit : kAccent),
+                ]),
+                const SizedBox(height: 14),
+                Text(a.title,
+                    style: TextStyle(
+                        fontSize: 22, fontWeight: FontWeight.w800, color: on)),
+                if (a.subject.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(a.subject,
+                        style: TextStyle(
+                            fontSize: 14, color: on.withOpacity(0.65))),
                   ),
-                  onPressed: () async {
-                    if (await confirmDelete(ctx, a.title)) {
-                      store.deleteAssignment(a.id);
-                      if (ctx.mounted) Navigator.pop(ctx);
-                    }
-                  },
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                  label: const Text('Delete'),
-                ),
-              ),
-            ]),
-          ]),
+                const SizedBox(height: 16),
+                Row(children: [
+                  Icon(Icons.event_rounded, size: 18, color: c),
+                  const SizedBox(width: 8),
+                  Text(DateFormat('EEEE, d MMMM yyyy').format(a.date),
+                      style:
+                          TextStyle(fontSize: 14, color: on.withOpacity(0.8))),
+                ]),
+                const SizedBox(height: 20),
+                Row(children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        showAssignmentSheet(context, a: a);
+                      },
+                      icon: const Icon(Icons.edit_rounded, size: 18),
+                      label: const Text('Edit'),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: kBad,
+                        side: BorderSide(color: kBad.withOpacity(0.5)),
+                      ),
+                      onPressed: () async {
+                        if (await confirmDelete(ctx, a.title)) {
+                          store.deleteAssignment(a.id);
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        }
+                      },
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                      label: const Text('Delete'),
+                    ),
+                  ),
+                ]),
+              ]),
         ),
       );
     },
@@ -6033,11 +7156,13 @@ class GPoint {
 /// today never lowers the rate.
 List<GPoint> graphPoints(String period, String habitId) {
   final today = dateOnly(DateTime.now());
-  final habits =
-      habitId == 'all' ? store.habits : store.habits.where((h) => h.id == habitId).toList();
+  final habits = habitId == 'all'
+      ? store.habits
+      : store.habits.where((h) => h.id == habitId).toList();
   final sets = {for (final h in habits) h.id: h.days.toSet()};
   final created = {
-    for (final h in habits) h.id: h.created == null ? today : DateTime.parse(h.created!),
+    for (final h in habits)
+      h.id: h.created == null ? today : DateTime.parse(h.created!),
   };
 
   double? rate(DateTime a, DateTime b) {
@@ -6074,7 +7199,8 @@ List<GPoint> graphPoints(String period, String habitId) {
   } else if (period == 'Month') {
     for (var i = 11; i >= 0; i--) {
       final st = DateTime(today.year, today.month - i, 1);
-      pts.add(GPoint(DateFormat('MMM').format(st), rate(st, DateTime(st.year, st.month + 1, 0))));
+      pts.add(GPoint(DateFormat('MMM').format(st),
+          rate(st, DateTime(st.year, st.month + 1, 0))));
     }
   } else if (period == 'Quarter') {
     final q0 = DateTime(today.year, ((today.month - 1) ~/ 3) * 3 + 1, 1);
@@ -6097,7 +7223,8 @@ class LineGraphPainter extends CustomPainter {
   final Color line, text, grid;
   LineGraphPainter(this.pts, this.line, this.text, this.grid);
 
-  void _label(Canvas canvas, String t, Offset at, double size, Color color, {bool center = false}) {
+  void _label(Canvas canvas, String t, Offset at, double size, Color color,
+      {bool center = false}) {
     final tp = TextPainter(
       text: TextSpan(text: t, style: TextStyle(fontSize: size, color: color)),
       textDirection: TextDirection.ltr,
@@ -6197,7 +7324,8 @@ class _HabitGraphCardState extends State<HabitGraphCard> {
   String period = 'Week';
   String habitId = 'all';
 
-  Widget _dropdown<T>(BuildContext c, T value, List<DropdownMenuItem<T>> items, ValueChanged<T?> onCh) {
+  Widget _dropdown<T>(BuildContext c, T value, List<DropdownMenuItem<T>> items,
+      ValueChanged<T?> onCh) {
     final on = onSurf(c);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -6211,8 +7339,10 @@ class _HabitGraphCardState extends State<HabitGraphCard> {
           isExpanded: true,
           borderRadius: BorderRadius.circular(16),
           dropdownColor: isDark(c) ? const Color(0xFF1B1636) : Colors.white,
-          icon: Icon(Icons.keyboard_arrow_down_rounded, color: on.withOpacity(0.6)),
-          style: TextStyle(color: on, fontSize: 14, fontWeight: FontWeight.w600),
+          icon: Icon(Icons.keyboard_arrow_down_rounded,
+              color: on.withOpacity(0.6)),
+          style:
+              TextStyle(color: on, fontSize: 14, fontWeight: FontWeight.w600),
           items: items,
           onChanged: onCh,
         ),
@@ -6227,10 +7357,14 @@ class _HabitGraphCardState extends State<HabitGraphCard> {
       builder: (c, _) {
         final on = onSurf(c);
         final habits = store.habits;
-        final sel = (habitId == 'all' || habits.any((h) => h.id == habitId)) ? habitId : 'all';
+        final sel = (habitId == 'all' || habits.any((h) => h.id == habitId))
+            ? habitId
+            : 'all';
         final pts = graphPoints(period, sel);
-        final vals = pts.where((p) => p.value != null).map((p) => p.value!).toList();
-        final avg = vals.isEmpty ? null : vals.reduce((a, b) => a + b) / vals.length;
+        final vals =
+            pts.where((p) => p.value != null).map((p) => p.value!).toList();
+        final avg =
+            vals.isEmpty ? null : vals.reduce((a, b) => a + b) / vals.length;
         var cur = 0;
         for (final h in habits) {
           if (sel == 'all' || h.id == sel) {
@@ -6242,7 +7376,8 @@ class _HabitGraphCardState extends State<HabitGraphCard> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
           child: Glass(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Expanded(
                   child: _dropdown<String>(
@@ -6261,10 +7396,12 @@ class _HabitGraphCardState extends State<HabitGraphCard> {
                     c,
                     sel,
                     [
-                      const DropdownMenuItem(value: 'all', child: Text('Overall')),
+                      const DropdownMenuItem(
+                          value: 'all', child: Text('Overall')),
                       ...habits.map((h) => DropdownMenuItem(
                             value: h.id,
-                            child: Text(h.name, overflow: TextOverflow.ellipsis),
+                            child:
+                                Text(h.name, overflow: TextOverflow.ellipsis),
                           )),
                     ],
                     (v) => setState(() => habitId = v ?? 'all'),
@@ -6279,15 +7416,20 @@ class _HabitGraphCardState extends State<HabitGraphCard> {
                   height: 190,
                   width: double.infinity,
                   child: CustomPaint(
-                    painter: LineGraphPainter(pts, kHabit, on, on.withOpacity(0.1)),
+                    painter:
+                        LineGraphPainter(pts, kHabit, on, on.withOpacity(0.1)),
                   ),
                 ),
               ),
               const SizedBox(height: 12),
               Row(children: [
-                Expanded(child: MiniStat(avg == null ? '–' : '${avg.round()}%', 'Avg rate', kHabit)),
+                Expanded(
+                    child: MiniStat(avg == null ? '–' : '${avg.round()}%',
+                        'Avg rate', kHabit)),
                 const SizedBox(width: 10),
-                Expanded(child: MiniStat('$cur', sel == 'all' ? 'Best streak' : 'Streak', kWarn)),
+                Expanded(
+                    child: MiniStat('$cur',
+                        sel == 'all' ? 'Best streak' : 'Streak', kWarn)),
               ]),
             ]),
           ),
@@ -6296,7 +7438,6 @@ class _HabitGraphCardState extends State<HabitGraphCard> {
     );
   }
 }
-
 
 // ───────────────────────── tools hub ─────────────────────────
 /// Every tool in the hub is described by a ToolDef. Adding a future tool means
@@ -6318,6 +7459,13 @@ class ToolDef {
 const kHabitTool = Color(0xFF6366F1);
 
 final List<ToolDef> kTools = [
+  ToolDef(
+    name: 'Classes Manager',
+    desc: 'Organise your weekly college timetable.',
+    icon: Icons.calendar_month_rounded,
+    color: kAccent,
+    page: () => const ClassesManagerPage(),
+  ),
   ToolDef(
     name: 'Habit Tracker',
     desc: 'Build habits and track your streaks.',
@@ -6363,8 +7511,10 @@ class ToolsHubPage extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: LayoutBuilder(
                     builder: (ctx, constraints) {
-                      final columns =
-                          (constraints.maxWidth / 160).floor().clamp(1, 3).toInt();
+                      final columns = (constraints.maxWidth / 160)
+                          .floor()
+                          .clamp(1, 3)
+                          .toInt();
                       return GridView.builder(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
@@ -6403,10 +7553,15 @@ class ToolsHubPage extends StatelessWidget {
                 subtitle: 'Handy utilities in one place',
                 actions: [
                   Tooltip(
-                    message: horizontal ? 'Switch to vertical view' : 'Switch to horizontal view',
+                    message: horizontal
+                        ? 'Switch to vertical view'
+                        : 'Switch to horizontal view',
                     child: GlassIconBtn(
-                      horizontal ? Icons.view_agenda_outlined : Icons.grid_view_rounded,
-                      () => store.setToolsHubHorizontal(!store.toolsHubHorizontal),
+                      horizontal
+                          ? Icons.view_agenda_outlined
+                          : Icons.grid_view_rounded,
+                      () => store
+                          .setToolsHubHorizontal(!store.toolsHubHorizontal),
                     ),
                   ),
                 ],
@@ -6441,6 +7596,552 @@ class ToolsHubPage extends StatelessWidget {
       ),
     );
   }
+}
+
+const _classWeekdays = <int, String>{
+  DateTime.monday: 'Monday',
+  DateTime.tuesday: 'Tuesday',
+  DateTime.wednesday: 'Wednesday',
+  DateTime.thursday: 'Thursday',
+  DateTime.friday: 'Friday',
+  DateTime.saturday: 'Saturday',
+};
+
+class ClassesManagerPage extends StatelessWidget {
+  const ClassesManagerPage({super.key});
+
+  Future<void> _delete(BuildContext context, ClassSchedule schedule) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete class schedule?'),
+        content:
+            Text('Delete "${schedule.name}" from your recurring schedule?'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (confirmed == true) store.deleteClassSchedule(schedule.id);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final sections = <Widget>[];
+          for (final entry in _classWeekdays.entries) {
+            final dayClasses = store.classSchedules
+                .where((schedule) => schedule.weekdays.contains(entry.key))
+                .toList()
+              ..sort((a, b) => a.startMinutes.compareTo(b.startMinutes));
+            if (dayClasses.isEmpty) continue;
+            sections.add(_ClassDaySection(
+              weekday: entry.value,
+              schedules: dayClasses,
+              onEdit: (item) => showClassScheduleForm(context, schedule: item),
+              onDelete: (item) => _delete(context, item),
+            ));
+            sections.add(const SizedBox(height: 12));
+          }
+          return screenFrame(
+            context,
+            RevealList(
+              page: 'classes',
+              padding: const EdgeInsets.only(bottom: 36),
+              children: [
+                SubHeader(
+                  title: 'Classes Manager',
+                  subtitle: 'Your recurring weekly schedule',
+                  actions: [
+                    GlassIconBtn(Icons.add_rounded,
+                        () => showClassScheduleForm(context)),
+                  ],
+                ),
+                if (store.classSchedules.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                    child: Glass(
+                      child: Column(children: [
+                        Icon(Icons.calendar_month_rounded,
+                            size: 34, color: kAccent.withValues(alpha: 0.8)),
+                        const SizedBox(height: 8),
+                        Text('No classes added yet',
+                            style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: onSurf(context))),
+                        const SizedBox(height: 4),
+                        Text(
+                            'Add a class once and it will repeat on your selected weekdays.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontSize: 13,
+                                color:
+                                    onSurf(context).withValues(alpha: 0.65))),
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: () => showClassScheduleForm(context),
+                          icon: const Icon(Icons.add_rounded),
+                          label: const Text('Add class'),
+                        ),
+                      ]),
+                    ),
+                  )
+                else
+                  ...sections,
+              ],
+            ),
+          );
+        },
+      );
+}
+
+class _ClassDaySection extends StatelessWidget {
+  final String weekday;
+  final List<ClassSchedule> schedules;
+  final ValueChanged<ClassSchedule> onEdit;
+  final ValueChanged<ClassSchedule> onDelete;
+  const _ClassDaySection({
+    required this.weekday,
+    required this.schedules,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 0, 2, 8),
+          child: Row(children: [
+            Text(weekday,
+                style: TextStyle(
+                    fontSize: 17, fontWeight: FontWeight.w800, color: on)),
+            const SizedBox(width: 8),
+            Text('${schedules.length}',
+                style:
+                    TextStyle(fontSize: 12, color: on.withValues(alpha: 0.58))),
+          ]),
+        ),
+        for (final schedule in schedules) ...[
+          _ManagedClassTile(
+            schedule: schedule,
+            onEdit: () => onEdit(schedule),
+            onDelete: () => onDelete(schedule),
+          ),
+          if (schedule != schedules.last) const SizedBox(height: 7),
+        ],
+      ]),
+    );
+  }
+}
+
+class _ManagedClassTile extends StatelessWidget {
+  final ClassSchedule schedule;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  const _ManagedClassTile({
+    required this.schedule,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    return Glass(
+      radius: 18,
+      padding: const EdgeInsets.fromLTRB(11, 9, 7, 9),
+      child: Row(children: [
+        Container(
+          width: 4,
+          height: 43,
+          decoration: BoxDecoration(
+            color: classPriorityColor(schedule.priority),
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(schedule.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w700, color: on)),
+            const SizedBox(height: 2),
+            Text(
+                '${schedule.classroom}  ·  ${classTimeLabel(schedule.startMinutes)} – ${classTimeLabel(schedule.endMinutes)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 11.5, color: on.withValues(alpha: 0.65))),
+            const SizedBox(height: 3),
+            Text(classPriorityLabel(schedule.priority),
+                style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: classPriorityColor(schedule.priority))),
+          ]),
+        ),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: 'Edit class',
+          onPressed: onEdit,
+          icon: Icon(Icons.edit_outlined,
+              size: 19, color: on.withValues(alpha: 0.7)),
+        ),
+        IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: 'Delete class',
+          onPressed: onDelete,
+          icon: const Icon(Icons.delete_outline_rounded, size: 19, color: kBad),
+        ),
+      ]),
+    );
+  }
+}
+
+Future<void> showClassScheduleForm(
+  BuildContext context, {
+  ClassSchedule? schedule,
+}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => ClassScheduleForm(schedule: schedule),
+    );
+
+class ClassScheduleForm extends StatefulWidget {
+  final ClassSchedule? schedule;
+  const ClassScheduleForm({super.key, this.schedule});
+
+  @override
+  State<ClassScheduleForm> createState() => _ClassScheduleFormState();
+}
+
+class _ClassScheduleFormState extends State<ClassScheduleForm> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _classroom;
+  late DateTime _startDate;
+  late DateTime _endDate;
+  late TimeOfDay _startTime;
+  late TimeOfDay _endTime;
+  late ClassPriority _priority;
+  late Set<int> _weekdays;
+  bool _missingDays = false;
+  bool _invalidTime = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.schedule;
+    final today = dateOnly(DateTime.now());
+    _name = TextEditingController(text: existing?.name ?? '');
+    _classroom = TextEditingController(text: existing?.classroom ?? '');
+    _startDate = existing?.startDate ?? today;
+    _endDate =
+        existing?.endDate ?? DateTime(today.year + 1, today.month, today.day);
+    _startTime = existing == null
+        ? const TimeOfDay(hour: 9, minute: 0)
+        : TimeOfDay(
+            hour: existing.startMinutes ~/ 60,
+            minute: existing.startMinutes % 60);
+    _endTime = existing == null
+        ? const TimeOfDay(hour: 9, minute: 50)
+        : TimeOfDay(
+            hour: existing.endMinutes ~/ 60, minute: existing.endMinutes % 60);
+    _priority = existing?.priority ?? ClassPriority.medium;
+    _weekdays = existing?.weekdays.toSet() ?? {};
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _classroom.dispose();
+    super.dispose();
+  }
+
+  int _minutes(TimeOfDay time) => time.hour * 60 + time.minute;
+
+  Future<void> _pickDate({required bool start}) async {
+    final selected = await showDatePicker(
+      context: context,
+      initialDate: start ? _startDate : _endDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      if (start) {
+        _startDate = dateOnly(selected);
+        if (_endDate.isBefore(_startDate)) _endDate = _startDate;
+      } else {
+        _endDate = dateOnly(selected);
+      }
+    });
+  }
+
+  Future<void> _pickTime({required bool start}) async {
+    final selected = await showTimePicker(
+      context: context,
+      initialTime: start ? _startTime : _endTime,
+    );
+    if (selected == null || !mounted) return;
+    setState(() {
+      if (start) {
+        _startTime = selected;
+      } else {
+        _endTime = selected;
+      }
+      _invalidTime = false;
+    });
+  }
+
+  Future<void> _save() async {
+    final valid = _formKey.currentState?.validate() ?? false;
+    setState(() {
+      _missingDays = _weekdays.isEmpty;
+      _invalidTime = _minutes(_startTime) >= _minutes(_endTime);
+    });
+    if (!valid || _missingDays || _invalidTime || _endDate.isBefore(_startDate))
+      return;
+    final existing = widget.schedule;
+    final draft = ClassSchedule(
+      id: existing?.id ?? newId(),
+      name: _name.text.trim(),
+      classroom: _classroom.text.trim(),
+      startMinutes: _minutes(_startTime),
+      endMinutes: _minutes(_endTime),
+      weekdays: _weekdays.toList(),
+      priority: _priority,
+      startDate: _startDate,
+      endDate: _endDate,
+    );
+    final conflicts = store.classSchedules
+        .where(
+            (item) => item.id != draft.id && classSchedulesOverlap(draft, item))
+        .toList();
+    if (conflicts.isNotEmpty) {
+      final names = conflicts.map((item) => item.name).toSet().join(', ');
+      final saveAnyway = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Overlapping class time'),
+          content: Text(
+              'This schedule overlaps with $names on at least one selected weekday. You can still save both entries.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Review schedule')),
+            TextButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Save anyway')),
+          ],
+        ),
+      );
+      if (saveAnyway != true) return;
+    }
+    if (existing == null) {
+      store.addClassSchedule(draft);
+    } else {
+      store.updateClassSchedule(draft);
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    final existing = widget.schedule;
+    return keyboardAwareSheet(
+      context,
+      Glass(
+        radius: 28,
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            Expanded(
+              child: Text(existing == null ? 'Add class' : 'Edit class',
+                  style: TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.w800, color: on)),
+            ),
+            IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.pop(context),
+                icon: Icon(Icons.close_rounded, color: on)),
+          ]),
+          Expanded(
+            child: Form(
+              key: _formKey,
+              child: ListView(padding: EdgeInsets.zero, children: [
+                TextFormField(
+                  controller: _name,
+                  textCapitalization: TextCapitalization.words,
+                  decoration:
+                      const InputDecoration(labelText: 'Class / subject name'),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter a class name'
+                      : null,
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _classroom,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                      labelText: 'Classroom number or location'),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter a classroom'
+                      : null,
+                ),
+                const SizedBox(height: 14),
+                Text('Repeat on',
+                    style: TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w700, color: on)),
+                const SizedBox(height: 7),
+                Wrap(
+                    spacing: 6,
+                    runSpacing: 2,
+                    children: _classWeekdays.entries.map((entry) {
+                      final selected = _weekdays.contains(entry.key);
+                      return FilterChip(
+                        label: Text(entry.value.substring(0, 3)),
+                        selected: selected,
+                        selectedColor: kAccent.withValues(alpha: 0.28),
+                        onSelected: (value) => setState(() {
+                          if (value) {
+                            _weekdays.add(entry.key);
+                          } else {
+                            _weekdays.remove(entry.key);
+                          }
+                          _missingDays = false;
+                        }),
+                      );
+                    }).toList()),
+                if (_missingDays)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 4),
+                    child: Text('Select at least one weekday.',
+                        style: TextStyle(color: kBad, fontSize: 12)),
+                  ),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                      child: _FormChoiceButton(
+                    title: 'Start time',
+                    value: _startTime.format(context),
+                    onPressed: () => _pickTime(start: true),
+                  )),
+                  const SizedBox(width: 10),
+                  Expanded(
+                      child: _FormChoiceButton(
+                    title: 'End time',
+                    value: _endTime.format(context),
+                    onPressed: () => _pickTime(start: false),
+                  )),
+                ]),
+                if (_invalidTime)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 5),
+                    child: Text('End time must be after start time.',
+                        style: TextStyle(color: kBad, fontSize: 12)),
+                  ),
+                const SizedBox(height: 12),
+                Text('Priority',
+                    style: TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w700, color: on)),
+                const SizedBox(height: 6),
+                Wrap(
+                    spacing: 7,
+                    children: ClassPriority.values.map((priority) {
+                      return ChoiceChip(
+                        label: Text(classPriorityLabel(priority)),
+                        selected: _priority == priority,
+                        selectedColor: classPriorityColor(priority)
+                            .withValues(alpha: 0.22),
+                        avatar: Icon(Icons.circle,
+                            size: 12, color: classPriorityColor(priority)),
+                        onSelected: (_) => setState(() => _priority = priority),
+                      );
+                    }).toList()),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                      child: _FormChoiceButton(
+                    title: 'Start date',
+                    value: DateFormat('d MMM yyyy').format(_startDate),
+                    onPressed: () => _pickDate(start: true),
+                  )),
+                  const SizedBox(width: 10),
+                  Expanded(
+                      child: _FormChoiceButton(
+                    title: 'Repeat until',
+                    value: DateFormat('d MMM yyyy').format(_endDate),
+                    onPressed: () => _pickDate(start: false),
+                  )),
+                ]),
+                if (_endDate.isBefore(_startDate))
+                  const Padding(
+                    padding: EdgeInsets.only(top: 5),
+                    child: Text('End date must be on or after the start date.',
+                        style: TextStyle(color: kBad, fontSize: 12)),
+                  ),
+                const SizedBox(height: 18),
+                FilledButton(
+                    onPressed: _save,
+                    child:
+                        Text(existing == null ? 'Add class' : 'Save changes')),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _FormChoiceButton extends StatelessWidget {
+  final String title;
+  final String value;
+  final VoidCallback onPressed;
+  const _FormChoiceButton(
+      {required this.title, required this.value, required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title,
+              style: TextStyle(
+                  fontSize: 10.5,
+                  color: onSurf(context).withValues(alpha: 0.62))),
+          const SizedBox(height: 3),
+          Text(value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: onSurf(context))),
+        ]),
+      );
 }
 
 class ToolTile extends StatelessWidget {
@@ -6503,7 +8204,8 @@ class ToolTile extends StatelessWidget {
           icon,
           const SizedBox(width: 14),
           Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               title,
               if (description != null) ...[
                 const SizedBox(height: 2),
@@ -6556,8 +8258,13 @@ Color linkColor(String key) {
 
 class QuickLink {
   String id, name, url, icon;
-  QuickLink({required this.id, required this.name, required this.url, required this.icon});
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'url': url, 'icon': icon};
+  QuickLink(
+      {required this.id,
+      required this.name,
+      required this.url,
+      required this.icon});
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'name': name, 'url': url, 'icon': icon};
   factory QuickLink.fromJson(Map<String, dynamic> j) => QuickLink(
         id: j['id'],
         name: j['name'],
@@ -6574,7 +8281,8 @@ String? normalizeUrl(String raw) {
   if (!RegExp(r'^[a-zA-Z][a-zA-Z0-9+.\-]*://').hasMatch(t)) t = 'https://$t';
   final u = Uri.tryParse(t);
   if (u == null || (u.scheme != 'http' && u.scheme != 'https')) return null;
-  if (u.host.isEmpty || !u.host.contains('.') || u.host.endsWith('.')) return null;
+  if (u.host.isEmpty || !u.host.contains('.') || u.host.endsWith('.'))
+    return null;
   return u.toString();
 }
 
@@ -6593,7 +8301,8 @@ Future<void> openQuickLink(BuildContext context, QuickLink l) async {
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         behavior: SnackBarBehavior.floating,
-        content: Text("Couldn't open \"${l.name}\". Check the link and try again."),
+        content:
+            Text("Couldn't open \"${l.name}\". Check the link and try again."),
       ));
   }
 }
@@ -6640,77 +8349,94 @@ Future<void> showQuickLinkSheet(BuildContext context, {QuickLink? link}) {
           padding: const EdgeInsets.all(22),
           child: SingleChildScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(link == null ? 'New quick link' : 'Edit quick link',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: on)),
-              const SizedBox(height: 16),
-              TextField(
-                controller: name,
-                textInputAction: TextInputAction.next,
-                textCapitalization: TextCapitalization.sentences,
-                inputFormatters: [LengthLimitingTextInputFormatter(40)],
-                decoration: deco(ctx, 'Card name (e.g. Apply for Leave)').copyWith(errorText: nameErr),
-                onChanged: (_) {
-                  if (nameErr != null) set(() => nameErr = null);
-                },
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: url,
-                keyboardType: TextInputType.url,
-                textInputAction: TextInputAction.done,
-                autocorrect: false,
-                decoration: deco(ctx, 'Website URL (e.g. example.com)').copyWith(errorText: urlErr),
-                onChanged: (_) {
-                  if (urlErr != null) set(() => urlErr = null);
-                },
-                onSubmitted: (_) => save(),
-              ),
-              const SizedBox(height: 16),
-              Text('Icon', style: TextStyle(fontSize: 13, color: on.withOpacity(0.6))),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: kLinkIcons.entries.map((e) {
-                  final sel = e.key == icon;
-                  final col = linkColor(e.key);
-                  return GestureDetector(
-                    onTap: () => set(() => icon = e.key),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      curve: Curves.easeOutCubic,
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: sel ? col.withOpacity(0.25) : on.withOpacity(0.07),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: sel ? col : Colors.transparent, width: 2),
-                      ),
-                      child: Icon(e.value, size: 22, color: sel ? col : on.withOpacity(0.65)),
-                    ),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: kAccent,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 15),
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(link == null ? 'New quick link' : 'Edit quick link',
+                      style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: on)),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: name,
+                    textInputAction: TextInputAction.next,
+                    textCapitalization: TextCapitalization.sentences,
+                    inputFormatters: [LengthLimitingTextInputFormatter(40)],
+                    decoration: deco(ctx, 'Card name (e.g. Apply for Leave)')
+                        .copyWith(errorText: nameErr),
+                    onChanged: (_) {
+                      if (nameErr != null) set(() => nameErr = null);
+                    },
                   ),
-                  onPressed: save,
-                  child: Text(link == null ? 'Add quick link' : 'Save changes',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      )),
-                ),
-              ),
-            ]),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: url,
+                    keyboardType: TextInputType.url,
+                    textInputAction: TextInputAction.done,
+                    autocorrect: false,
+                    decoration: deco(ctx, 'Website URL (e.g. example.com)')
+                        .copyWith(errorText: urlErr),
+                    onChanged: (_) {
+                      if (urlErr != null) set(() => urlErr = null);
+                    },
+                    onSubmitted: (_) => save(),
+                  ),
+                  const SizedBox(height: 16),
+                  Text('Icon',
+                      style:
+                          TextStyle(fontSize: 13, color: on.withOpacity(0.6))),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: kLinkIcons.entries.map((e) {
+                      final sel = e.key == icon;
+                      final col = linkColor(e.key);
+                      return GestureDetector(
+                        onTap: () => set(() => icon = e.key),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          curve: Curves.easeOutCubic,
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            color: sel
+                                ? col.withOpacity(0.25)
+                                : on.withOpacity(0.07),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                                color: sel ? col : Colors.transparent,
+                                width: 2),
+                          ),
+                          child: Icon(e.value,
+                              size: 22,
+                              color: sel ? col : on.withOpacity(0.65)),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: kAccent,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                      ),
+                      onPressed: save,
+                      child:
+                          Text(link == null ? 'Add quick link' : 'Save changes',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              )),
+                    ),
+                  ),
+                ]),
           ),
         ),
       );
@@ -6754,7 +8480,8 @@ class _QuickLinksPageState extends State<QuickLinksPage> {
           childAspectRatio: 1.0,
         ),
         itemCount: links.length,
-        itemBuilder: (context, index) => _linkCard(context, links[index], index),
+        itemBuilder: (context, index) =>
+            _linkCard(context, links[index], index),
       );
     }
     return Column(
@@ -6795,7 +8522,8 @@ class _QuickLinksPageState extends State<QuickLinksPage> {
             ),
             const SizedBox(height: 14),
             Text('No quick links yet',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: on)),
+                style: TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.w800, color: on)),
             const SizedBox(height: 6),
             Text(
               'Save the websites you open most, like results, fee payment or leave forms.',
@@ -6812,7 +8540,8 @@ class _QuickLinksPageState extends State<QuickLinksPage> {
               icon: const Icon(Icons.add_rounded),
               label: const Text(
                 'Add quick link',
-                style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white),
+                style:
+                    TextStyle(fontWeight: FontWeight.w700, color: Colors.white),
               ),
             ),
           ]),
@@ -6846,7 +8575,8 @@ class _QuickLinksPageState extends State<QuickLinksPage> {
                       store.quickLinksHorizontal
                           ? Icons.view_agenda_outlined
                           : Icons.grid_view_rounded,
-                      () => store.setQuickLinksHorizontal(!store.quickLinksHorizontal),
+                      () => store
+                          .setQuickLinksHorizontal(!store.quickLinksHorizontal),
                     ),
                   ),
                   GlassIconBtn(Icons.add_rounded, () => showQuickLinkSheet(c)),
@@ -6913,8 +8643,8 @@ class QuickLinkCard extends StatelessWidget {
     final reduce = MediaQuery.disableAnimationsOf(context);
     final icon = AnimatedSwitcher(
       duration: const Duration(milliseconds: 220),
-      transitionBuilder: (child, anim) =>
-          ScaleTransition(scale: anim, child: FadeTransition(opacity: anim, child: child)),
+      transitionBuilder: (child, anim) => ScaleTransition(
+          scale: anim, child: FadeTransition(opacity: anim, child: child)),
       child: Container(
         key: ValueKey(link.icon),
         width: horizontalView ? 58 : 48,
@@ -6923,7 +8653,8 @@ class QuickLinkCard extends StatelessWidget {
           color: col.withOpacity(0.2),
           borderRadius: BorderRadius.circular(horizontalView ? 18 : 15),
         ),
-        child: Icon(linkIcon(link.icon), size: horizontalView ? 28 : 24, color: col),
+        child: Icon(linkIcon(link.icon),
+            size: horizontalView ? 28 : 24, color: col),
       ),
     );
     final name = Text(
@@ -6939,7 +8670,8 @@ class QuickLinkCard extends StatelessWidget {
       child: PopupMenuButton<String>(
         padding: EdgeInsets.zero,
         tooltip: 'More',
-        icon: Icon(Icons.more_vert_rounded, size: 20, color: on.withOpacity(0.55)),
+        icon: Icon(Icons.more_vert_rounded,
+            size: 20, color: on.withOpacity(0.55)),
         color: isDark(context) ? const Color(0xFF1B1636) : Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         onSelected: (v) => v == 'edit' ? onEdit() : onDelete(),
@@ -6965,7 +8697,9 @@ class QuickLinkCard extends StatelessWidget {
     );
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(begin: 0, end: 1),
-      duration: reduce ? Duration.zero : Duration(milliseconds: 320 + (index < 8 ? index : 8) * 40),
+      duration: reduce
+          ? Duration.zero
+          : Duration(milliseconds: 320 + (index < 8 ? index : 8) * 40),
       curve: Curves.easeOutCubic,
       builder: (c, v, child) => Opacity(
         opacity: v,
@@ -7006,17 +8740,19 @@ class QuickLinkCard extends StatelessWidget {
   }
 }
 
-
 // ───────────────────────── pomodoro ─────────────────────────
 const kPomo = Color(0xFFEC4899);
 
 enum PomoPhase { focus, shortBreak }
+
 enum PomoStatus { idle, running, paused, awaiting }
 
-String phaseLabel(PomoPhase p) => p == PomoPhase.focus ? 'Focus' : 'Short Break';
+String phaseLabel(PomoPhase p) =>
+    p == PomoPhase.focus ? 'Focus' : 'Short Break';
 
 (Color, Color) phaseColors(PomoPhase p) {
-  if (p == PomoPhase.focus) return (const Color(0xFF8B5CF6), const Color(0xFF38BDF8));
+  if (p == PomoPhase.focus)
+    return (const Color(0xFF8B5CF6), const Color(0xFF38BDF8));
   return (const Color(0xFF4ADE80), const Color(0xFF22D3EE));
 }
 
@@ -7042,7 +8778,8 @@ class PomoAudio {
     var p = _p;
     if (p == null) {
       p = AudioPlayer();
-      p.onPlayerStateChanged.listen((st) => playing.value = st == PlayerState.playing);
+      p.onPlayerStateChanged
+          .listen((st) => playing.value = st == PlayerState.playing);
       _p = p;
     }
     return p;
@@ -7050,9 +8787,12 @@ class PomoAudio {
 
   /// One shared player: it is always stopped before anything new is played, so
   /// two instances can never overlap. [loop] repeats until stop() is called.
-  Future<bool> play(String path, {bool preview = false, bool loop = false}) async {
+  Future<bool> play(String path,
+      {bool preview = false, bool loop = false}) async {
     final now = DateTime.now();
-    if (!preview && _last != null && now.difference(_last!) < const Duration(milliseconds: 800)) {
+    if (!preview &&
+        _last != null &&
+        now.difference(_last!) < const Duration(milliseconds: 800)) {
       return true;
     }
     _last = now;
@@ -7110,9 +8850,11 @@ class PomoAudio {
       final t = i / sr;
       var v = math.sin(2 * math.pi * 880 * t) * math.exp(-4.0 * t);
       final t2 = t - 0.28;
-      if (t2 >= 0) v += math.sin(2 * math.pi * 1318.5 * t2) * math.exp(-3.5 * t2);
+      if (t2 >= 0)
+        v += math.sin(2 * math.pi * 1318.5 * t2) * math.exp(-3.5 * t2);
       final attack = math.min(1.0, t * 200);
-      final sample = (v * 0.35 * attack * 32767).round().clamp(-32768, 32767).toInt();
+      final sample =
+          (v * 0.35 * attack * 32767).round().clamp(-32768, 32767).toInt();
       data.setInt16(44 + i * 2, sample, Endian.little);
     }
     return _chime = data.buffer.asUint8List();
@@ -7135,15 +8877,19 @@ class PomoAudio {
 /// message, or null on success or cancel.
 Future<String?> pickPomoSound() async {
   try {
-    final res = await FilePicker.platform.pickFiles(type: FileType.audio, allowMultiple: false);
+    final res = await FilePicker.platform
+        .pickFiles(type: FileType.audio, allowMultiple: false);
     if (res == null || res.files.isEmpty) return null;
     final f = res.files.first;
     final src = f.path;
     if (src == null) return "Couldn't read that file. Try another one.";
     final dot = f.name.lastIndexOf('.');
-    final ext = dot >= 0 && dot < f.name.length - 1 ? f.name.substring(dot + 1).toLowerCase() : 'mp3';
+    final ext = dot >= 0 && dot < f.name.length - 1
+        ? f.name.substring(dot + 1).toLowerCase()
+        : 'mp3';
     final dir = await getApplicationSupportDirectory();
-    final dest = '${dir.path}/pomodoro_sound_${DateTime.now().millisecondsSinceEpoch}.$ext';
+    final dest =
+        '${dir.path}/pomodoro_sound_${DateTime.now().millisecondsSinceEpoch}.$ext';
     await File(src).copy(dest);
     final old = store.pomoSoundPath;
     store.setPomoSound(dest, f.name);
@@ -7179,7 +8925,8 @@ class PomodoroEngine extends ChangeNotifier {
   PomoStatus status = PomoStatus.idle;
   bool sessionActive = false;
   int focusSec = 1500, shortSec = 300, cycles = 4; // durations in seconds
-  int focusIndex = 0; // focus sessions moved past (completed or skipped) in this cycle
+  int focusIndex =
+      0; // focus sessions moved past (completed or skipped) in this cycle
   bool _foreground = true;
   DateTime? _endAt;
   Duration _left = const Duration(minutes: 25);
@@ -7187,7 +8934,8 @@ class PomodoroEngine extends ChangeNotifier {
 
   bool get awaiting => status == PomoStatus.awaiting;
 
-  Duration dur(PomoPhase p) => Duration(seconds: p == PomoPhase.focus ? focusSec : shortSec);
+  Duration dur(PomoPhase p) =>
+      Duration(seconds: p == PomoPhase.focus ? focusSec : shortSec);
 
   Duration get total => dur(phase);
 
@@ -7201,7 +8949,9 @@ class PomodoroEngine extends ChangeNotifier {
 
   double get fraction {
     final t = total.inMilliseconds;
-    return t == 0 ? 0 : (remaining.inMilliseconds / t).clamp(0.0, 1.0).toDouble();
+    return t == 0
+        ? 0
+        : (remaining.inMilliseconds / t).clamp(0.0, 1.0).toDouble();
   }
 
   /// Session number for the current phase. While a focus session is waiting for
@@ -7341,8 +9091,9 @@ class PomodoroEngine extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _nextText(bool wasFocus) =>
-      wasFocus ? 'Time for a short break.' : 'Ready for your next focus session.';
+  String _nextText(bool wasFocus) => wasFocus
+      ? 'Time for a short break.'
+      : 'Ready for your next focus session.';
 
   /// Sound and notifications are independent:
   /// - sound on         -> the custom sound loops until the next session is started
@@ -7355,7 +9106,8 @@ class PomodoroEngine extends ChangeNotifier {
     final notifyOn = store.pomoNotify;
     String? custom = soundOn ? store.pomoSoundPath : null;
     if (custom != null && !File(custom).existsSync()) {
-      store.clearPomoSound(); // the file was deleted: fall back to the default sound
+      store
+          .clearPomoSound(); // the file was deleted: fall back to the default sound
       custom = null;
     }
     if (soundOn) completionHaptic();
@@ -7381,8 +9133,11 @@ class PomodoroEngine extends ChangeNotifier {
     _foreground = false;
     if (store.pomoNotify && status == PomoStatus.running && _endAt != null) {
       final wasFocus = phase == PomoPhase.focus;
-      notifier.pomoSchedule(_endAt!, wasFocus ? 'Focus session complete' : 'Break over',
-          _nextText(wasFocus), store.pomoSound);
+      notifier.pomoSchedule(
+          _endAt!,
+          wasFocus ? 'Focus session complete' : 'Break over',
+          _nextText(wasFocus),
+          store.pomoSound);
     }
   }
 
@@ -7407,7 +9162,8 @@ class FocusOrb extends StatefulWidget {
   State<FocusOrb> createState() => _FocusOrbState();
 }
 
-class _FocusOrbState extends State<FocusOrb> with SingleTickerProviderStateMixin {
+class _FocusOrbState extends State<FocusOrb>
+    with SingleTickerProviderStateMixin {
   late final Ticker _ticker;
   final ValueNotifier<double> _t = ValueNotifier<double>(2.0);
   Duration _last = Duration.zero;
@@ -7484,18 +9240,24 @@ class OrbPainter extends CustomPainter {
       glowR,
       Paint()
         ..shader = RadialGradient(
-          colors: [hue.withOpacity(glowA), _blue.withOpacity(glowA * 0.35), Colors.transparent],
+          colors: [
+            hue.withOpacity(glowA),
+            _blue.withOpacity(glowA * 0.35),
+            Colors.transparent
+          ],
           stops: const [0.5, 0.74, 1.0],
         ).createShader(Rect.fromCircle(center: c, radius: glowR)),
     );
 
     // light pooling on the ground below the orb
-    final ground = Rect.fromCenter(center: c.translate(0, r * 1.28), width: r * 1.5, height: r * 0.22);
+    final ground = Rect.fromCenter(
+        center: c.translate(0, r * 1.28), width: r * 1.5, height: r * 0.22);
     canvas.drawOval(
       ground,
       Paint()
-        ..shader = RadialGradient(colors: [hue.withOpacity(0.35), Colors.transparent])
-            .createShader(ground),
+        ..shader =
+            RadialGradient(colors: [hue.withOpacity(0.35), Colors.transparent])
+                .createShader(ground),
     );
 
     // sphere body
@@ -7516,12 +9278,15 @@ class OrbPainter extends CustomPainter {
 
     // drifting colour blobs, blended additively so they mix like liquid light
     void blob(Color col, double fx, double fy, double ph, double base) {
-      final pos = c + Offset(r * 0.5 * math.sin(t * fx + ph), r * 0.5 * math.cos(t * fy + ph * 1.3));
+      final pos = c +
+          Offset(r * 0.5 * math.sin(t * fx + ph),
+              r * 0.5 * math.cos(t * fy + ph * 1.3));
       final br = r * (base + 0.12 * math.sin(t * (fx + fy) * 0.7 + ph));
       canvas.save();
       canvas.translate(pos.dx, pos.dy);
       canvas.rotate(t * 0.25 + ph);
-      canvas.scale(1 + 0.28 * math.sin(t * fx * 1.3 + ph), 1 - 0.22 * math.sin(t * fy * 1.1 + ph));
+      canvas.scale(1 + 0.28 * math.sin(t * fx * 1.3 + ph),
+          1 - 0.22 * math.sin(t * fy * 1.1 + ph));
       canvas.drawCircle(
         Offset.zero,
         br,
@@ -7567,12 +9332,16 @@ class OrbPainter extends CustomPainter {
     canvas.save();
     canvas.translate(c.dx - r * 0.34, c.dy - r * 0.42);
     canvas.rotate(-0.55);
-    final hl = Rect.fromCenter(center: Offset.zero, width: r * 0.62, height: r * 0.3);
+    final hl =
+        Rect.fromCenter(center: Offset.zero, width: r * 0.62, height: r * 0.3);
     canvas.drawOval(
       hl,
       Paint()
         ..shader = RadialGradient(
-          colors: [Colors.white.withOpacity(0.75), Colors.white.withOpacity(0.0)],
+          colors: [
+            Colors.white.withOpacity(0.75),
+            Colors.white.withOpacity(0.0)
+          ],
         ).createShader(hl),
     );
     canvas.restore();
@@ -7597,7 +9366,11 @@ class GradientButton extends StatefulWidget {
   final String label;
   final IconData icon;
   final VoidCallback onTap;
-  const GradientButton({super.key, required this.label, required this.icon, required this.onTap});
+  const GradientButton(
+      {super.key,
+      required this.label,
+      required this.icon,
+      required this.onTap});
   @override
   State<GradientButton> createState() => _GradientButtonState();
 }
@@ -7624,7 +9397,8 @@ class _GradientButtonState extends State<GradientButton> {
           height: 58,
           width: double.infinity,
           decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [Color(0xFF8B5CF6), Color(0xFF3B82F6)]),
+            gradient: const LinearGradient(
+                colors: [Color(0xFF8B5CF6), Color(0xFF3B82F6)]),
             borderRadius: BorderRadius.circular(29),
             boxShadow: [
               BoxShadow(
@@ -7636,7 +9410,8 @@ class _GradientButtonState extends State<GradientButton> {
           ),
           child: Center(
             child: AnimatedSwitcher(
-              duration: reduce ? Duration.zero : const Duration(milliseconds: 180),
+              duration:
+                  reduce ? Duration.zero : const Duration(milliseconds: 180),
               child: Row(
                 key: ValueKey(widget.label),
                 mainAxisSize: MainAxisSize.min,
@@ -7645,7 +9420,9 @@ class _GradientButtonState extends State<GradientButton> {
                   const SizedBox(width: 8),
                   Text(widget.label,
                       style: const TextStyle(
-                          fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white)),
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white)),
                 ],
               ),
             ),
@@ -7687,15 +9464,20 @@ Future<int?> askNumber(
           autofocus: true,
           keyboardType: TextInputType.number,
           textInputAction: TextInputAction.done,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
-          decoration: deco(ctx, unit).copyWith(errorText: err, helperText: 'Between $min and $max'),
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(3)
+          ],
+          decoration: deco(ctx, unit)
+              .copyWith(errorText: err, helperText: 'Between $min and $max'),
           onChanged: (_) {
             if (err != null) set(() => err = null);
           },
           onSubmitted: (_) => submit(),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(onPressed: submit, child: const Text('Save')),
         ],
       );
@@ -7717,15 +9499,18 @@ Future<int?> askDuration(
   required int max,
 }) {
   final mCtl = TextEditingController(text: '${seconds ~/ 60}');
-  final sCtl = TextEditingController(text: (seconds % 60).toString().padLeft(2, '0'));
+  final sCtl =
+      TextEditingController(text: (seconds % 60).toString().padLeft(2, '0'));
   mCtl.selection = TextSelection(baseOffset: 0, extentOffset: mCtl.text.length);
   String? err;
   return showDialog<int>(
     context: context,
     builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
       void submit() {
-        final m = int.tryParse(mCtl.text.trim().isEmpty ? '0' : mCtl.text.trim());
-        final r = int.tryParse(sCtl.text.trim().isEmpty ? '0' : sCtl.text.trim());
+        final m =
+            int.tryParse(mCtl.text.trim().isEmpty ? '0' : mCtl.text.trim());
+        final r =
+            int.tryParse(sCtl.text.trim().isEmpty ? '0' : sCtl.text.trim());
         if (m == null || r == null || r > 59) {
           set(() => err = 'Seconds must be between 0 and 59');
           return;
@@ -7738,14 +9523,20 @@ Future<int?> askDuration(
         Navigator.pop(ctx, total);
       }
 
-      Widget field(TextEditingController c, String label, int len, bool first) => Expanded(
+      Widget field(
+              TextEditingController c, String label, int len, bool first) =>
+          Expanded(
             child: TextField(
               controller: c,
               autofocus: first,
               keyboardType: TextInputType.number,
               textAlign: TextAlign.center,
-              textInputAction: first ? TextInputAction.next : TextInputAction.done,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(len)],
+              textInputAction:
+                  first ? TextInputAction.next : TextInputAction.done,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(len)
+              ],
               decoration: deco(ctx, label),
               onChanged: (_) {
                 if (err != null) set(() => err = null);
@@ -7758,23 +9549,30 @@ Future<int?> askDuration(
 
       return AlertDialog(
         title: Text(title),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            field(mCtl, 'Minutes', 3, true),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 10),
-              child: Text(':', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-            ),
-            field(sCtl, 'Seconds', 2, false),
-          ]),
-          const SizedBox(height: 10),
-          Text(err ?? 'From ${fmtDur(min)} to ${fmtDur(max)}',
-              style: TextStyle(
-                  fontSize: 12.5,
-                  color: err != null ? kBad : onSurf(ctx).withOpacity(0.6))),
-        ]),
+        content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                field(mCtl, 'Minutes', 3, true),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(':',
+                      style:
+                          TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+                ),
+                field(sCtl, 'Seconds', 2, false),
+              ]),
+              const SizedBox(height: 10),
+              Text(err ?? 'From ${fmtDur(min)} to ${fmtDur(max)}',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      color:
+                          err != null ? kBad : onSurf(ctx).withOpacity(0.6))),
+            ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(onPressed: submit, child: const Text('Save')),
         ],
       );
@@ -7805,7 +9603,8 @@ class PomodoroSetupPage extends StatelessWidget {
                 opacity: dark ? 0.14 : 0.78,
                 padding: EdgeInsets.zero,
                 onTap: () async {
-                  final v = await askDuration(c, title: title, seconds: secs, min: 1, max: 59940);
+                  final v = await askDuration(c,
+                      title: title, seconds: secs, min: 1, max: 59940);
                   if (v != null) store.setPomo(key, v);
                 },
                 child: Container(
@@ -7821,37 +9620,48 @@ class PomodoroSetupPage extends StatelessWidget {
                       ],
                     ),
                   ),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: tint.withOpacity(dark ? 0.2 : 0.16),
-                        borderRadius: BorderRadius.circular(13),
-                        border: Border.all(color: tint.withOpacity(dark ? 0.25 : 0.2)),
-                      ),
-                      child: Icon(icon, size: 20, color: tint),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: on)),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(fmtDur(secs),
-                          style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: on)),
-                    ),
-                    const Spacer(),
-                    Row(children: [
-                      Icon(Icons.edit_rounded, size: 13, color: on.withOpacity(0.55)),
-                      const SizedBox(width: 5),
-                      Text('Tap to edit',
-                          style: TextStyle(fontSize: 11.5, color: on.withOpacity(0.6))),
-                    ]),
-                  ]),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: tint.withOpacity(dark ? 0.2 : 0.16),
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(
+                                color: tint.withOpacity(dark ? 0.25 : 0.2)),
+                          ),
+                          child: Icon(icon, size: 20, color: tint),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: on)),
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(fmtDur(secs),
+                              style: TextStyle(
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.w800,
+                                  color: on)),
+                        ),
+                        const Spacer(),
+                        Row(children: [
+                          Icon(Icons.edit_rounded,
+                              size: 13, color: on.withOpacity(0.55)),
+                          const SizedBox(width: 5),
+                          Text('Tap to edit',
+                              style: TextStyle(
+                                  fontSize: 11.5, color: on.withOpacity(0.6))),
+                        ]),
+                      ]),
                 ),
               ),
             );
@@ -7864,15 +9674,18 @@ class PomodoroSetupPage extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                     child: Row(children: [
-                      durCard(Icons.timer_rounded, kAccent, 'Focus Time', 'focus'),
+                      durCard(
+                          Icons.timer_rounded, kAccent, 'Focus Time', 'focus'),
                       const SizedBox(width: 12),
-                      durCard(Icons.coffee_rounded, kHabit, 'Short Break', 'short'),
+                      durCard(
+                          Icons.coffee_rounded, kHabit, 'Short Break', 'short'),
                     ]),
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                     child: Glass(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 14),
                       onTap: () async {
                         final v = await askNumber(c,
                             title: 'Focus Cycles',
@@ -7890,17 +9703,25 @@ class PomodoroSetupPage extends StatelessWidget {
                             color: kPomo.withOpacity(0.2),
                             borderRadius: BorderRadius.circular(13),
                           ),
-                          child: const Icon(Icons.all_inclusive_rounded, size: 22, color: kPomo),
+                          child: const Icon(Icons.all_inclusive_rounded,
+                              size: 22, color: kPomo),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text('Focus Cycles',
-                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: on)),
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: on)),
                         ),
                         Text('${cfg['cycles']}',
-                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: on)),
+                            style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                                color: on)),
                         const SizedBox(width: 4),
-                        Icon(Icons.chevron_right_rounded, color: on.withOpacity(0.5)),
+                        Icon(Icons.chevron_right_rounded,
+                            color: on.withOpacity(0.5)),
                       ]),
                     ),
                   ),
@@ -7908,7 +9729,8 @@ class PomodoroSetupPage extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(26, 0, 20, 10),
                       child: Text('Changes apply to your next session.',
-                          style: TextStyle(fontSize: 12, color: on.withOpacity(0.55))),
+                          style: TextStyle(
+                              fontSize: 12, color: on.withOpacity(0.55))),
                     ),
                 ],
               );
@@ -7925,11 +9747,15 @@ class PomodoroSetupPage extends StatelessWidget {
                     child: Column(children: [
                       Text('Find Your Focus',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: on)),
+                          style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              color: on)),
                       const SizedBox(height: 4),
                       Text('Make time for what matters.',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 14, color: on.withOpacity(0.6))),
+                          style: TextStyle(
+                              fontSize: 14, color: on.withOpacity(0.6))),
                     ]),
                   ),
                 ],
@@ -7939,12 +9765,15 @@ class PomodoroSetupPage extends StatelessWidget {
             SubHeader(
               title: 'Pomodoro',
               subtitle: 'Focus. Study. Achieve.',
-              actions: [GlassIconBtn(Icons.settings_rounded, () => showPomoSettings(c))],
+              actions: [
+                GlassIconBtn(Icons.settings_rounded, () => showPomoSettings(c))
+              ],
             ),
             Expanded(
               child: LayoutBuilder(builder: (ctx, box) {
                 final compactHeight = box.maxHeight < 360;
-                final orb = (box.maxHeight * 0.25).clamp(108.0, 162.0).toDouble();
+                final orb =
+                    (box.maxHeight * 0.25).clamp(108.0, 162.0).toDouble();
                 if (compactHeight) {
                   return SingleChildScrollView(
                     padding: const EdgeInsets.only(bottom: 16),
@@ -7968,7 +9797,8 @@ class PomodoroSetupPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
               child: GradientButton(
-                label: pomodoro.sessionActive ? 'Resume Session' : 'Start Session',
+                label:
+                    pomodoro.sessionActive ? 'Resume Session' : 'Start Session',
                 icon: Icons.play_arrow_rounded,
                 onTap: () {
                   if (!pomodoro.sessionActive) {
@@ -8032,149 +9862,196 @@ class _PomoSettingsSheetState extends State<PomoSettingsSheet> {
         return Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.88),
+            constraints:
+                BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.88),
             child: Glass(
               radius: 30,
               opacity: isDark(c) ? 0.18 : 0.9,
               padding: const EdgeInsets.all(22),
               child: SingleChildScrollView(
-                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Pomodoro settings',
-                      style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: on)),
-                  const SizedBox(height: 14),
-                  Row(children: [
-                    Icon(store.pomoSound ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-                        color: kPomo),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Sound & vibration',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: on)),
-                        Text('Completion sound and vibration',
-                            style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6))),
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Pomodoro settings',
+                          style: TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w800,
+                              color: on)),
+                      const SizedBox(height: 14),
+                      Row(children: [
+                        Icon(
+                            store.pomoSound
+                                ? Icons.volume_up_rounded
+                                : Icons.volume_off_rounded,
+                            color: kPomo),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Sound & vibration',
+                                    style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: on)),
+                                Text('Completion sound and vibration',
+                                    style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: on.withOpacity(0.6))),
+                              ]),
+                        ),
+                        Switch(
+                          value: store.pomoSound,
+                          activeTrackColor: kAccent,
+                          onChanged: (_) => store.togglePomoSound(),
+                        ),
                       ]),
-                    ),
-                    Switch(
-                      value: store.pomoSound,
-                      activeTrackColor: kAccent,
-                      onChanged: (_) => store.togglePomoSound(),
-                    ),
-                  ]),
-                  const SizedBox(height: 14),
-                  Row(children: [
-                    Icon(
-                        store.pomoNotify
-                            ? Icons.notifications_active_rounded
-                            : Icons.notifications_off_rounded,
-                        color: kPomo),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Notifications',
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: on)),
-                        Text('Show an alert when a session ends',
-                            style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6))),
+                      const SizedBox(height: 14),
+                      Row(children: [
+                        Icon(
+                            store.pomoNotify
+                                ? Icons.notifications_active_rounded
+                                : Icons.notifications_off_rounded,
+                            color: kPomo),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Notifications',
+                                    style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: on)),
+                                Text('Show an alert when a session ends',
+                                    style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: on.withOpacity(0.6))),
+                              ]),
+                        ),
+                        Switch(
+                          value: store.pomoNotify,
+                          activeTrackColor: kAccent,
+                          onChanged: (_) async {
+                            store.togglePomoNotify();
+                            if (store.pomoNotify && !notifier.allowed.value) {
+                              await notifier.requestPermission();
+                            }
+                          },
+                        ),
                       ]),
-                    ),
-                    Switch(
-                      value: store.pomoNotify,
-                      activeTrackColor: kAccent,
-                      onChanged: (_) async {
-                        store.togglePomoNotify();
-                        if (store.pomoNotify && !notifier.allowed.value) {
-                          await notifier.requestPermission();
-                        }
-                      },
-                    ),
-                  ]),
-                  const SizedBox(height: 18),
-                  Text('Custom completion sound',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: on)),
-                  const SizedBox(height: 2),
-                  Text('Plays when a focus session or a break ends.',
-                      style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6))),
-                  const SizedBox(height: 10),
-                  if (path == null)
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: _busy ? null : _pick,
-                        icon: const Icon(Icons.library_music_rounded, size: 20),
-                        label: Text(_busy ? 'Loading...' : 'Select Sound'),
-                      ),
-                    )
-                  else
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: on.withOpacity(0.06),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [
-                          const Icon(Icons.music_note_rounded, color: kPomo, size: 22),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(store.pomoSoundName ?? 'Custom sound',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    fontSize: 14, fontWeight: FontWeight.w700, color: on)),
-                          ),
-                          if (!exists) const Pill('File missing', kBad),
-                        ]),
-                        const SizedBox(height: 10),
-                        Wrap(spacing: 8, runSpacing: 8, children: [
-                          ValueListenableBuilder<bool>(
-                            valueListenable: pomoAudio.playing,
-                            builder: (ctx, playing, _) => FilledButton.tonalIcon(
-                              onPressed: exists
-                                  ? () => playing
-                                      ? pomoAudio.stop()
-                                      : pomoAudio.play(path, preview: true)
-                                  : null,
-                              icon: Icon(playing ? Icons.stop_rounded : Icons.play_arrow_rounded,
-                                  size: 18),
-                              label: Text(playing ? 'Stop' : 'Preview'),
-                            ),
-                          ),
-                          OutlinedButton.icon(
+                      const SizedBox(height: 18),
+                      Text('Custom completion sound',
+                          style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: on)),
+                      const SizedBox(height: 2),
+                      Text('Plays when a focus session or a break ends.',
+                          style: TextStyle(
+                              fontSize: 12.5, color: on.withOpacity(0.6))),
+                      const SizedBox(height: 10),
+                      if (path == null)
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
                             onPressed: _busy ? null : _pick,
-                            icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                            label: Text(_busy ? 'Loading...' : 'Replace'),
+                            icon: const Icon(Icons.library_music_rounded,
+                                size: 20),
+                            label: Text(_busy ? 'Loading...' : 'Select Sound'),
                           ),
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: kBad,
-                              side: BorderSide(color: kBad.withOpacity(0.5)),
-                            ),
-                            onPressed: _busy
-                                ? null
-                                : () async {
-                                    await pomoAudio.stop();
-                                    await removePomoSound();
-                                  },
-                            icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                            label: const Text('Remove'),
+                        )
+                      else
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: on.withOpacity(0.06),
+                            borderRadius: BorderRadius.circular(16),
                           ),
-                        ]),
-                      ]),
-                    ),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(_error!, style: const TextStyle(fontSize: 12.5, color: kBad)),
-                    ),
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: store.resetPomoConfig,
-                      icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                      label: const Text('Reset durations to default'),
-                    ),
-                  ),
-                ]),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(children: [
+                                  const Icon(Icons.music_note_rounded,
+                                      color: kPomo, size: 22),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                        store.pomoSoundName ?? 'Custom sound',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: on)),
+                                  ),
+                                  if (!exists) const Pill('File missing', kBad),
+                                ]),
+                                const SizedBox(height: 10),
+                                Wrap(spacing: 8, runSpacing: 8, children: [
+                                  ValueListenableBuilder<bool>(
+                                    valueListenable: pomoAudio.playing,
+                                    builder: (ctx, playing, _) =>
+                                        FilledButton.tonalIcon(
+                                      onPressed: exists
+                                          ? () => playing
+                                              ? pomoAudio.stop()
+                                              : pomoAudio.play(path,
+                                                  preview: true)
+                                          : null,
+                                      icon: Icon(
+                                          playing
+                                              ? Icons.stop_rounded
+                                              : Icons.play_arrow_rounded,
+                                          size: 18),
+                                      label: Text(playing ? 'Stop' : 'Preview'),
+                                    ),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: _busy ? null : _pick,
+                                    icon: const Icon(Icons.swap_horiz_rounded,
+                                        size: 18),
+                                    label:
+                                        Text(_busy ? 'Loading...' : 'Replace'),
+                                  ),
+                                  OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: kBad,
+                                      side: BorderSide(
+                                          color: kBad.withOpacity(0.5)),
+                                    ),
+                                    onPressed: _busy
+                                        ? null
+                                        : () async {
+                                            await pomoAudio.stop();
+                                            await removePomoSound();
+                                          },
+                                    icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 18),
+                                    label: const Text('Remove'),
+                                  ),
+                                ]),
+                              ]),
+                        ),
+                      if (_error != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(_error!,
+                              style:
+                                  const TextStyle(fontSize: 12.5, color: kBad)),
+                        ),
+                      const SizedBox(height: 18),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: store.resetPomoConfig,
+                          icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                          label: const Text('Reset durations to default'),
+                        ),
+                      ),
+                    ]),
               ),
             ),
           ),
@@ -8193,7 +10070,11 @@ class RoundedClock extends StatelessWidget {
   final String text;
   final double fontSize;
   final Color color;
-  const RoundedClock({super.key, required this.text, required this.fontSize, required this.color});
+  const RoundedClock(
+      {super.key,
+      required this.text,
+      required this.fontSize,
+      required this.color});
 
   TextStyle _style({required bool outline}) => TextStyle(
         fontFamily: 'Poppins',
@@ -8250,7 +10131,8 @@ class RingPainter extends CustomPainter {
   final double fraction;
   final Color c1, c2, track;
   final double stroke, inset;
-  RingPainter(this.fraction, this.c1, this.c2, this.track, {this.stroke = 14.0, this.inset = 18.0});
+  RingPainter(this.fraction, this.c1, this.c2, this.track,
+      {this.stroke = 14.0, this.inset = 18.0});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -8299,7 +10181,8 @@ class RingPainter extends CustomPainter {
     );
     final endAngle = -math.pi / 2 + sweep;
     canvas.drawCircle(
-      Offset(center.dx + radius * math.cos(endAngle), center.dy + radius * math.sin(endAngle)),
+      Offset(center.dx + radius * math.cos(endAngle),
+          center.dy + radius * math.sin(endAngle)),
       stroke * 4.5 / 14,
       Paint()..color = Colors.white.withOpacity(0.95),
     );
@@ -8316,7 +10199,8 @@ class TimerRing extends StatefulWidget {
   State<TimerRing> createState() => _TimerRingState();
 }
 
-class _TimerRingState extends State<TimerRing> with SingleTickerProviderStateMixin {
+class _TimerRingState extends State<TimerRing>
+    with SingleTickerProviderStateMixin {
   late final Ticker _ticker;
 
   @override
@@ -8400,21 +10284,26 @@ class _TimerRingState extends State<TimerRing> with SingleTickerProviderStateMix
                       duration: const Duration(milliseconds: 300),
                       child: Container(
                         key: ValueKey(phase),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 7),
                         decoration: BoxDecoration(
                           color: on.withOpacity(0.08),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                           Icon(
-                            phase == PomoPhase.focus ? Icons.timer_rounded : Icons.coffee_rounded,
+                            phase == PomoPhase.focus
+                                ? Icons.timer_rounded
+                                : Icons.coffee_rounded,
                             size: 17,
                             color: pair.$2,
                           ),
                           const SizedBox(width: 7),
                           Text(phaseLabel(phase),
                               style: TextStyle(
-                                  fontSize: 14, fontWeight: FontWeight.w700, color: on)),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700,
+                                  color: on)),
                         ]),
                       ),
                     ),
@@ -8423,7 +10312,8 @@ class _TimerRingState extends State<TimerRing> with SingleTickerProviderStateMix
                       opacity: idle ? 1 : 0,
                       duration: const Duration(milliseconds: 250),
                       child: Text('Tap to start',
-                          style: TextStyle(fontSize: 13, color: on.withOpacity(0.55))),
+                          style: TextStyle(
+                              fontSize: 13, color: on.withOpacity(0.55))),
                     ),
                   ]),
                 ),
@@ -8458,15 +10348,20 @@ class CompletionPanel extends StatelessWidget {
                 shape: BoxShape.circle,
                 gradient: LinearGradient(colors: [pair.$1, pair.$2]),
                 boxShadow: [
-                  BoxShadow(color: pair.$2.withOpacity(0.45), blurRadius: 22, offset: const Offset(0, 6)),
+                  BoxShadow(
+                      color: pair.$2.withOpacity(0.45),
+                      blurRadius: 22,
+                      offset: const Offset(0, 6)),
                 ],
               ),
-              child: const Icon(Icons.check_rounded, color: Colors.white, size: 42),
+              child: const Icon(Icons.check_rounded,
+                  color: Colors.white, size: 42),
             ),
             const SizedBox(height: 18),
             Text(focus ? 'Focus Session Completed!' : 'Break Completed!',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: on)),
+                style: TextStyle(
+                    fontSize: 22, fontWeight: FontWeight.w800, color: on)),
             const SizedBox(height: 8),
             Text(
               focus
@@ -8485,7 +10380,8 @@ class CompletionPanel extends StatelessWidget {
 class PomodoroTimerPage extends StatelessWidget {
   const PomodoroTimerPage({super.key});
 
-  Widget _mini(BuildContext c, IconData icon, String label, VoidCallback onTap) {
+  Widget _mini(
+      BuildContext c, IconData icon, String label, VoidCallback onTap) {
     final on = onSurf(c);
     return Column(mainAxisSize: MainAxisSize.min, children: [
       GlassIconBtn(icon, onTap),
@@ -8516,8 +10412,10 @@ class PomodoroTimerPage extends StatelessWidget {
             IconData icon;
             VoidCallback onTap;
             if (done) {
-              label = focusDone ? 'Start Short Break' : 'Start Next Focus Session';
-              icon = focusDone ? Icons.coffee_rounded : Icons.play_arrow_rounded;
+              label =
+                  focusDone ? 'Start Short Break' : 'Start Next Focus Session';
+              icon =
+                  focusDone ? Icons.coffee_rounded : Icons.play_arrow_rounded;
               onTap = () => pomodoro.startNext();
             } else if (st == PomoStatus.running) {
               label = 'Pause';
@@ -8533,18 +10431,24 @@ class PomodoroTimerPage extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: GlassIconBtn(Icons.arrow_back_ios_new_rounded, () => Navigator.of(c).pop()),
+                  child: GlassIconBtn(Icons.arrow_back_ios_new_rounded,
+                      () => Navigator.of(c).pop()),
                 ),
               ),
               Expanded(
                 child: LayoutBuilder(builder: (ctx, box) {
                   final size = math.max(
-                      0.0, math.min(math.min(box.maxWidth - 48, box.maxHeight - 16), 340.0));
+                      0.0,
+                      math.min(math.min(box.maxWidth - 48, box.maxHeight - 16),
+                          340.0));
                   return AnimatedSwitcher(
                     duration: const Duration(milliseconds: 350),
                     child: done
-                        ? CompletionPanel(key: ValueKey('done-${pomodoro.phase}'))
-                        : Center(key: const ValueKey('ring'), child: TimerRing(size: size)),
+                        ? CompletionPanel(
+                            key: ValueKey('done-${pomodoro.phase}'))
+                        : Center(
+                            key: const ValueKey('ring'),
+                            child: TimerRing(size: size)),
                   );
                 }),
               ),
@@ -8555,7 +10459,9 @@ class PomodoroTimerPage extends StatelessWidget {
                   child: Text(line,
                       key: ValueKey(line),
                       style: TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w600, color: on.withOpacity(0.7))),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: on.withOpacity(0.7))),
                 ),
               ),
               Padding(
@@ -8567,14 +10473,21 @@ class PomodoroTimerPage extends StatelessWidget {
                     child: pomodoro.sessionActive
                         ? Padding(
                             padding: const EdgeInsets.only(bottom: 16),
-                            child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                              if (!done) _mini(c, Icons.restart_alt_rounded, 'Reset', pomodoro.reset),
-                              if (!done) _mini(c, Icons.skip_next_rounded, 'Skip', pomodoro.skip),
-                              _mini(c, Icons.stop_rounded, 'Stop', () {
-                                pomodoro.stop();
-                                Navigator.of(c).pop();
-                              }),
-                            ]),
+                            child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceEvenly,
+                                children: [
+                                  if (!done)
+                                    _mini(c, Icons.restart_alt_rounded, 'Reset',
+                                        pomodoro.reset),
+                                  if (!done)
+                                    _mini(c, Icons.skip_next_rounded, 'Skip',
+                                        pomodoro.skip),
+                                  _mini(c, Icons.stop_rounded, 'Stop', () {
+                                    pomodoro.stop();
+                                    Navigator.of(c).pop();
+                                  }),
+                                ]),
                           )
                         : const SizedBox(width: double.infinity),
                   ),
@@ -8588,7 +10501,6 @@ class PomodoroTimerPage extends StatelessWidget {
     );
   }
 }
-
 
 // ───────────────────────── assignments: FAB + settings ─────────────────────────
 class FabButton extends StatefulWidget {
@@ -8643,57 +10555,13 @@ class _FabButtonState extends State<FabButton> {
   }
 }
 
-Future<void> showAssignmentSettings(BuildContext context) {
-  return showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (ctx) => ListenableBuilder(
-      listenable: store,
-      builder: (c, _) {
-        final on = onSurf(c);
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: Glass(
-            radius: 30,
-            opacity: isDark(c) ? 0.18 : 0.9,
-            padding: const EdgeInsets.all(22),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Assignment settings',
-                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: on)),
-              const SizedBox(height: 14),
-              Row(children: [
-                const Icon(Icons.swipe_rounded, color: kAccent),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Swipe actions',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: on)),
-                    Text('Swipe right to mark done, swipe left to delete.',
-                        style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6))),
-                  ]),
-                ),
-                Switch(
-                  value: store.swipeActions,
-                  activeTrackColor: kAccent,
-                  onChanged: (_) => store.toggleSwipe(),
-                ),
-              ]),
-            ]),
-          ),
-        );
-      },
-    ),
-  );
-}
-
-
 // ───────────────────────── habit tracker (Tools Hub) ─────────────────────────
 /// Longest run of consecutive completed days for one habit (same completion
 /// records as streak() and every other habit view).
 int longestStreak(Habit h) {
   if (h.days.isEmpty) return 0;
-  final completed = h.days.map(DateTime.tryParse).whereType<DateTime>().map(dateOnly).toSet();
+  final completed =
+      h.days.map(DateTime.tryParse).whereType<DateTime>().map(dateOnly).toSet();
   if (completed.isEmpty) return 0;
   final ds = completed.toList()..sort();
   if (h.isEveryDay) {
@@ -8748,7 +10616,8 @@ class HabitGradientProgressTrack extends StatelessWidget {
         child: Align(
           alignment: Alignment.centerLeft,
           child: AnimatedContainer(
-            duration: reduce ? Duration.zero : const Duration(milliseconds: 300),
+            duration:
+                reduce ? Duration.zero : const Duration(milliseconds: 300),
             curve: Curves.easeOutCubic,
             width: constraints.maxWidth * value,
             height: height,
@@ -8773,7 +10642,8 @@ class HabitGradientProgressTrack extends StatelessWidget {
 class HabitProgressBar extends StatelessWidget {
   final Habit habit;
   final bool compact;
-  const HabitProgressBar({super.key, required this.habit, this.compact = false});
+  const HabitProgressBar(
+      {super.key, required this.habit, this.compact = false});
 
   @override
   Widget build(BuildContext context) {
@@ -8790,9 +10660,8 @@ class HabitProgressBar extends StatelessWidget {
           : '${fmtDur(current)} / ${fmtDur(target)}';
     } else if (habit.isCount) {
       final u = habit.unit.trim().isEmpty ? '' : ' ${habit.unit.trim()}';
-      statusText = done
-          ? 'Target completed ($target$u)'
-          : '$current / $target$u today';
+      statusText =
+          done ? 'Target completed ($target$u)' : '$current / $target$u today';
     } else {
       statusText = done ? 'Completed today' : 'Not completed today';
     }
@@ -8809,7 +10678,8 @@ class HabitProgressBar extends StatelessWidget {
         ),
         const SizedBox(width: 6),
         Text('${(ratio * 100).round()}%',
-            style: TextStyle(fontSize: compact ? 10 : 11, color: on.withOpacity(0.52))),
+            style: TextStyle(
+                fontSize: compact ? 10 : 11, color: on.withOpacity(0.52))),
       ]),
       const SizedBox(height: 5),
       HabitGradientProgressTrack(
@@ -8830,7 +10700,10 @@ class HabitDailyProgress extends StatelessWidget {
           final today = dateOnly(DateTime.now());
           final key = dayKey(today);
           final active = store.habits
-              .where((h) => h.isScheduledOn(today) || h.days.contains(key) || (h.progress[key] ?? 0) > 0)
+              .where((h) =>
+                  h.isScheduledOn(today) ||
+                  h.days.contains(key) ||
+                  (h.progress[key] ?? 0) > 0)
               .toList();
           final total = active.length;
           final completed = active.where((h) => h.days.contains(key)).length;
@@ -8840,23 +10713,30 @@ class HabitDailyProgress extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
             child: Glass(
               padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Text('Today · $completed', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: on)),
-                  const Spacer(),
-                  Text(
-                      total == 0 && store.habits.isNotEmpty
-                          ? 'Rest day'
-                          : '$total ${total == 1 ? 'habit' : 'habits'}',
-                      style: TextStyle(fontSize: 12, color: on.withOpacity(0.55))),
-                ]),
-                const SizedBox(height: 9),
-                HabitGradientProgressTrack(
-                  progress: ratio,
-                  height: 8,
-                  trackColor: on.withOpacity(0.09),
-                ),
-              ]),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Text('Today · $completed',
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: on)),
+                      const Spacer(),
+                      Text(
+                          total == 0 && store.habits.isNotEmpty
+                              ? 'Rest day'
+                              : '$total ${total == 1 ? 'habit' : 'habits'}',
+                          style: TextStyle(
+                              fontSize: 12, color: on.withOpacity(0.55))),
+                    ]),
+                    const SizedBox(height: 9),
+                    HabitGradientProgressTrack(
+                      progress: ratio,
+                      height: 8,
+                      trackColor: on.withOpacity(0.09),
+                    ),
+                  ]),
             ),
           );
         },
@@ -8879,23 +10759,29 @@ class HabitStatsCard extends StatelessWidget {
           if (l > best) best = l;
         }
         final cons = graphPoints('Month', 'all').last.value;
-        Widget cell(IconData icon, Color col, String value, String label) => Expanded(
+        Widget cell(IconData icon, Color col, String value, String label) =>
+            Expanded(
               child: Column(children: [
                 Icon(icon, color: col, size: 26),
                 const SizedBox(height: 6),
-                Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: on)),
+                Text(value,
+                    style: TextStyle(
+                        fontSize: 22, fontWeight: FontWeight.w800, color: on)),
                 const SizedBox(height: 2),
-                Text(label, style: TextStyle(fontSize: 12, color: on.withOpacity(0.6))),
+                Text(label,
+                    style: TextStyle(fontSize: 12, color: on.withOpacity(0.6))),
               ]),
             );
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
           child: Glass(
             child: Row(children: [
-              cell(Icons.local_fire_department_rounded, kWarn, '$cur', 'Current streak'),
-              cell(Icons.emoji_events_rounded, kAccent, '$best', 'Longest streak'),
-              cell(Icons.insights_rounded, kHabit, cons == null ? '–' : '${cons.round()}%',
-                  'Consistency'),
+              cell(Icons.local_fire_department_rounded, kWarn, '$cur',
+                  'Current streak'),
+              cell(Icons.emoji_events_rounded, kAccent, '$best',
+                  'Longest streak'),
+              cell(Icons.insights_rounded, kHabit,
+                  cons == null ? '–' : '${cons.round()}%', 'Consistency'),
             ]),
           ),
         );
@@ -8920,32 +10806,47 @@ class HabitCompactCard extends StatelessWidget {
           radius: 22,
           padding: const EdgeInsets.all(13),
           onTap: () => openHabitDetailPage(context, habit),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: 42, height: 42, alignment: Alignment.center,
-              decoration: BoxDecoration(color: kHabit.withOpacity(0.16), borderRadius: BorderRadius.circular(14)),
-              child: Icon(habitIconData(habit.iconKey), size: 22, color: kHabit),
-            ),
-            const Spacer(),
-            HabitCompletionButton(habit: habit, size: 44),
-          ]),
-          const SizedBox(height: 10),
-          Text(habit.name, maxLines: 2, overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 14, height: 1.2, fontWeight: FontWeight.w800, color: on)),
-          if (!habit.isEveryDay || !habit.isBinary) ...[
-            const SizedBox(height: 3),
-            Text(
-              !habit.isEveryDay ? habit.scheduleSummary : habit.targetSummary,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10, color: on.withOpacity(0.55)),
-            ),
-          ],
-          const SizedBox(height: 6),
-          HabitProgressBar(habit: habit, compact: true),
-          const SizedBox(height: 4),
-          _HabitStreakLine(value: currentStreak, color: on.withOpacity(0.62), fontSize: 10.5),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(
+                width: 42,
+                height: 42,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                    color: kHabit.withOpacity(0.16),
+                    borderRadius: BorderRadius.circular(14)),
+                child:
+                    Icon(habitIconData(habit.iconKey), size: 22, color: kHabit),
+              ),
+              const Spacer(),
+              HabitCompletionButton(habit: habit, size: 44),
+            ]),
+            const SizedBox(height: 10),
+            Text(habit.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 14,
+                    height: 1.2,
+                    fontWeight: FontWeight.w800,
+                    color: on)),
+            if (!habit.isEveryDay || !habit.isBinary) ...[
+              const SizedBox(height: 3),
+              Text(
+                !habit.isEveryDay ? habit.scheduleSummary : habit.targetSummary,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10, color: on.withOpacity(0.55)),
+              ),
+            ],
+            const SizedBox(height: 6),
+            HabitProgressBar(habit: habit, compact: true),
+            const SizedBox(height: 4),
+            _HabitStreakLine(
+                value: currentStreak,
+                color: on.withOpacity(0.62),
+                fontSize: 10.5),
           ]),
         ),
       ),
@@ -8994,9 +10895,15 @@ class HabitViewSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final on = onSurf(context);
     final reduce = MediaQuery.disableAnimationsOf(context);
-    Widget option({required bool selected, required IconData icon, required String label, required VoidCallback tap}) =>
+    Widget option(
+            {required bool selected,
+            required IconData icon,
+            required String label,
+            required VoidCallback tap}) =>
         Semantics(
-          button: true, selected: selected, label: label,
+          button: true,
+          selected: selected,
+          label: label,
           child: InkWell(
             borderRadius: BorderRadius.circular(11),
             onTap: () {
@@ -9004,24 +10911,38 @@ class HabitViewSelector extends StatelessWidget {
               tap();
             },
             child: AnimatedContainer(
-              duration: reduce ? Duration.zero : const Duration(milliseconds: 160),
-              width: 44, height: 44,
+              duration:
+                  reduce ? Duration.zero : const Duration(milliseconds: 160),
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
-                color: selected ? kAccent.withOpacity(0.22) : Colors.transparent,
+                color:
+                    selected ? kAccent.withOpacity(0.22) : Colors.transparent,
                 borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: selected ? kAccent.withOpacity(0.7) : Colors.transparent),
+                border: Border.all(
+                    color: selected
+                        ? kAccent.withOpacity(0.7)
+                        : Colors.transparent),
               ),
-              child: Icon(icon, size: 19, color: selected ? kAccent : on.withOpacity(0.62)),
+              child: Icon(icon,
+                  size: 19, color: selected ? kAccent : on.withOpacity(0.62)),
             ),
           ),
         );
     return Container(
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: on.withOpacity(0.06), borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(
+          color: on.withOpacity(0.06), borderRadius: BorderRadius.circular(14)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        option(selected: compact, icon: Icons.grid_view_rounded, label: 'Compact view',
+        option(
+            selected: compact,
+            icon: Icons.grid_view_rounded,
+            label: 'Compact view',
             tap: () => store.setCompactHabitView(true)),
-        option(selected: !compact, icon: Icons.view_agenda_rounded, label: 'List view',
+        option(
+            selected: !compact,
+            icon: Icons.view_agenda_rounded,
+            label: 'List view',
             tap: () => store.setCompactHabitView(false)),
       ]),
     );
@@ -9042,14 +10963,17 @@ class HabitTrackerPage extends StatelessWidget {
               page: 'habits',
               padding: const EdgeInsets.only(bottom: 120),
               children: [
-                const SubHeader(title: 'Habit Tracker', subtitle: 'Build habits and track your streaks.'),
+                const SubHeader(
+                    title: 'Habit Tracker',
+                    subtitle: 'Build habits and track your streaks.'),
                 const HabitDailyProgress(),
                 SectionTitle(
                   'My Habits',
                   trailing: HabitViewSelector(compact: store.compactHabitView),
                 ),
                 if (store.habits.isEmpty)
-                  const EmptyCard(Icons.flag_circle_rounded, 'No habits yet.\nTap + to start tracking one.')
+                  const EmptyCard(Icons.flag_circle_rounded,
+                      'No habits yet.\nTap + to start tracking one.')
                 else
                   AnimatedSize(
                     duration: MediaQuery.disableAnimationsOf(c)
@@ -9068,8 +10992,10 @@ class HabitTrackerPage extends StatelessWidget {
                       transitionBuilder: (child, animation) =>
                           FadeTransition(opacity: animation, child: child),
                       child: store.compactHabitView
-                          ? const HabitCompactGrid(key: ValueKey('habit_compact_grid'))
-                          : const HabitReorderList(key: ValueKey('habit_list_view')),
+                          ? const HabitCompactGrid(
+                              key: ValueKey('habit_compact_grid'))
+                          : const HabitReorderList(
+                              key: ValueKey('habit_list_view')),
                     ),
                   ),
               ],
@@ -9078,14 +11004,14 @@ class HabitTrackerPage extends StatelessWidget {
           Positioned(
             right: 20,
             bottom: 16,
-            child: FabButton(icon: Icons.add_rounded, onTap: () => showHabitSheet(c)),
+            child: FabButton(
+                icon: Icons.add_rounded, onTap: () => showHabitSheet(c)),
           ),
         ]),
       ),
     );
   }
 }
-
 
 // ───────────────────────── pdf reader ─────────────────────────
 const kPdfTool = Color(0xFFE5484D);
@@ -9097,7 +11023,8 @@ class LibDoc {
   int size, modified;
   bool fav;
   int lastPage, pageCount;
-  LibDoc(this.path, this.size, this.modified, {this.fav = false, this.lastPage = 0, this.pageCount = 0});
+  LibDoc(this.path, this.size, this.modified,
+      {this.fav = false, this.lastPage = 0, this.pageCount = 0});
   String get name => path.split('/').last;
   String get title {
     final n = name;
@@ -9105,7 +11032,8 @@ class LibDoc {
   }
 
   Map<String, dynamic> toJson() => {'p': path, 's': size, 'm': modified};
-  factory LibDoc.fromJson(Map<String, dynamic> j) => LibDoc(j['p'], j['s'] ?? 0, j['m'] ?? 0);
+  factory LibDoc.fromJson(Map<String, dynamic> j) =>
+      LibDoc(j['p'], j['s'] ?? 0, j['m'] ?? 0);
 }
 
 String fmtBytes(int b) {
@@ -9181,11 +11109,17 @@ Future<int> scanPdfLibrary() async {
     final prev = old[path];
     seen.add(path);
     next.add(LibDoc(path, r[1] as int, r[2] as int,
-        fav: prev?.fav ?? false, lastPage: prev?.lastPage ?? 0, pageCount: prev?.pageCount ?? 0));
+        fav: prev?.fav ?? false,
+        lastPage: prev?.lastPage ?? 0,
+        pageCount: prev?.pageCount ?? 0));
   }
-  for (final lost in old.values.where((d) => !seen.contains(d.path) && (d.fav || d.lastPage > 0))) {
+  for (final lost in old.values
+      .where((d) => !seen.contains(d.path) && (d.fav || d.lastPage > 0))) {
     for (final d in next) {
-      if (!d.fav && d.lastPage == 0 && d.size == lost.size && d.modified == lost.modified) {
+      if (!d.fav &&
+          d.lastPage == 0 &&
+          d.size == lost.size &&
+          d.modified == lost.modified) {
         d.fav = lost.fav;
         d.lastPage = lost.lastPage;
         d.pageCount = lost.pageCount;
@@ -9210,7 +11144,8 @@ Future<int?> pdfPageCount(String path) async {
 
 List<LibDoc> sortedPdfs(List<LibDoc> src, String mode) {
   final l = [...src];
-  int byName(LibDoc a, LibDoc b) => a.title.toLowerCase().compareTo(b.title.toLowerCase());
+  int byName(LibDoc a, LibDoc b) =>
+      a.title.toLowerCase().compareTo(b.title.toLowerCase());
   switch (mode) {
     case 'modOld':
       l.sort((a, b) => a.modified.compareTo(b.modified));
@@ -9241,7 +11176,8 @@ void pdfSnack(BuildContext c, String msg) {
   if (!c.mounted) return;
   ScaffoldMessenger.of(c)
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(behavior: SnackBarBehavior.floating, content: Text(msg)));
+    ..showSnackBar(
+        SnackBar(behavior: SnackBarBehavior.floating, content: Text(msg)));
 }
 
 // ───────── library ─────────
@@ -9251,7 +11187,8 @@ class PdfLibraryPage extends StatefulWidget {
   State<PdfLibraryPage> createState() => _PdfLibraryPageState();
 }
 
-class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObserver {
+class _PdfLibraryPageState extends State<PdfLibraryPage>
+    with WidgetsBindingObserver {
   bool? _perm; // null = checking
   bool _scanning = false;
   bool _favOnly = false;
@@ -9283,7 +11220,8 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
     setState(() => _perm = ok);
     if (!ok) return;
     store.pruneMissingPdfs();
-    final stale = DateTime.now().millisecondsSinceEpoch - store.pdfScanAt > 12 * 3600 * 1000;
+    final stale = DateTime.now().millisecondsSinceEpoch - store.pdfScanAt >
+        12 * 3600 * 1000;
     if (store.pdfs.isEmpty || stale) await _scan();
   }
 
@@ -9347,14 +11285,17 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
             controller: ctl,
             autofocus: true,
             textInputAction: TextInputAction.done,
-            decoration: deco(ctx, 'Name').copyWith(errorText: err, suffixText: '.pdf'),
+            decoration:
+                deco(ctx, 'Name').copyWith(errorText: err, suffixText: '.pdf'),
             onChanged: (_) {
               if (err != null) set(() => err = null);
             },
             onSubmitted: (_) => submit(),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cancel')),
             FilledButton(onPressed: submit, child: const Text('Rename')),
           ],
         );
@@ -9365,7 +11306,9 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
       await File(d.path).rename('$dir/$name.pdf');
       store.renamePdf(d, '$dir/$name.pdf');
     } on FileSystemException {
-      if (c.mounted) pdfSnack(c, "Couldn't rename the file. Check that StudyFlow still has file access.");
+      if (c.mounted)
+        pdfSnack(c,
+            "Couldn't rename the file. Check that StudyFlow still has file access.");
     }
   }
 
@@ -9388,18 +11331,24 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
       await File(d.path).delete();
       store.removePdf(d.path);
     } on FileSystemException {
-      if (c.mounted) pdfSnack(c, "Couldn't delete the file. Check that StudyFlow still has file access.");
+      if (c.mounted)
+        pdfSnack(c,
+            "Couldn't delete the file. Check that StudyFlow still has file access.");
     }
   }
 
   Future<void> _info(BuildContext c, LibDoc d) async {
     final count = d.pageCount > 0 ? d.pageCount : await pdfPageCount(d.path);
-    if (count != null && count != d.pageCount) store.setPdfPage(d, d.lastPage, count: count);
+    if (count != null && count != d.pageCount)
+      store.setPdfPage(d, d.lastPage, count: count);
     if (!c.mounted) return;
     Widget row(String k, String v) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 84, child: Text(k, style: TextStyle(color: onSurf(c).withOpacity(0.6)))),
+            SizedBox(
+                width: 84,
+                child: Text(k,
+                    style: TextStyle(color: onSurf(c).withOpacity(0.6)))),
             Expanded(child: Text(v)),
           ]),
         );
@@ -9408,56 +11357,75 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
       builder: (ctx) => AlertDialog(
         title: const Text('PDF information'),
         content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            row('Name', d.name),
-            row('Size', fmtBytes(d.size)),
-            row('Pages', count == null ? 'Unavailable' : '$count'),
-            row('Modified', DateFormat('d MMM yyyy, h:mm a').format(DateTime.fromMillisecondsSinceEpoch(d.modified))),
-            row('Location', d.path),
-            row('Favourite', d.fav ? 'Yes' : 'No'),
-          ]),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                row('Name', d.name),
+                row('Size', fmtBytes(d.size)),
+                row('Pages', count == null ? 'Unavailable' : '$count'),
+                row(
+                    'Modified',
+                    DateFormat('d MMM yyyy, h:mm a').format(
+                        DateTime.fromMillisecondsSinceEpoch(d.modified))),
+                row('Location', d.path),
+                row('Favourite', d.fav ? 'Yes' : 'No'),
+              ]),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Close'))
+        ],
       ),
     );
   }
 
   Widget _permissionCard(BuildContext c) {
     final on = onSurf(c);
-    return ListView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 40), children: [
-      Glass(
-        padding: const EdgeInsets.all(24),
-        child: Column(children: [
-          Container(
-            width: 68,
-            height: 68,
-            decoration: BoxDecoration(
-              color: kPdfTool.withOpacity(0.18),
-              borderRadius: BorderRadius.circular(22),
-            ),
-            child: const Icon(Icons.folder_open_rounded, size: 34, color: kPdfTool),
+    return ListView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+        children: [
+          Glass(
+            padding: const EdgeInsets.all(24),
+            child: Column(children: [
+              Container(
+                width: 68,
+                height: 68,
+                decoration: BoxDecoration(
+                  color: kPdfTool.withOpacity(0.18),
+                  borderRadius: BorderRadius.circular(22),
+                ),
+                child: const Icon(Icons.folder_open_rounded,
+                    size: 34, color: kPdfTool),
+              ),
+              const SizedBox(height: 16),
+              Text('Allow access to your files',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.w800, color: on)),
+              const SizedBox(height: 8),
+              Text(
+                'To find the PDFs on your phone automatically, StudyFlow needs "All files access". '
+                'Your files stay where they are: nothing is copied, uploaded or shared.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 13.5, height: 1.4, color: on.withOpacity(0.65)),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                  width: double.infinity,
+                  child: GradientButton(
+                      label: 'Allow access',
+                      icon: Icons.lock_open_rounded,
+                      onTap: _ask)),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: openAppSettings,
+                child: const Text('Open Android settings'),
+              ),
+            ]),
           ),
-          const SizedBox(height: 16),
-          Text('Allow access to your files',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: on)),
-          const SizedBox(height: 8),
-          Text(
-            'To find the PDFs on your phone automatically, StudyFlow needs "All files access". '
-            'Your files stay where they are: nothing is copied, uploaded or shared.',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13.5, height: 1.4, color: on.withOpacity(0.65)),
-          ),
-          const SizedBox(height: 20),
-          SizedBox(width: double.infinity, child: GradientButton(label: 'Allow access', icon: Icons.lock_open_rounded, onTap: _ask)),
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: openAppSettings,
-            child: const Text('Open Android settings'),
-          ),
-        ]),
-      ),
-    ]);
+        ]);
   }
 
   @override
@@ -9470,14 +11438,17 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
           final on = onSurf(c);
           Widget header = SubHeader(
             title: 'PDF Reader',
-            subtitle: _perm == true ? '${store.pdfs.length} documents' : 'Offline and ad-free',
+            subtitle: _perm == true
+                ? '${store.pdfs.length} documents'
+                : 'Offline and ad-free',
             actions: _perm == true
                 ? [
                     GlassIconBtn(Icons.refresh_rounded, _scan),
                     PopupMenuButton<String>(
                       tooltip: 'Sort',
                       color: isDark(c) ? const Color(0xFF1B1636) : Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16)),
                       onSelected: store.setPdfSort,
                       itemBuilder: (_) => [
                         for (final e in kPdfSortLabels.entries)
@@ -9485,7 +11456,10 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
                             value: e.key,
                             child: Row(children: [
                               Icon(Icons.check_rounded,
-                                  size: 18, color: store.pdfSort == e.key ? kAccent : Colors.transparent),
+                                  size: 18,
+                                  color: store.pdfSort == e.key
+                                      ? kAccent
+                                      : Colors.transparent),
                               const SizedBox(width: 8),
                               Text(e.value),
                             ]),
@@ -9501,14 +11475,21 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
                 : const [],
           );
           if (_perm == null) {
-            return Column(children: [header, const Expanded(child: Center(child: CircularProgressIndicator()))]);
+            return Column(children: [
+              header,
+              const Expanded(child: Center(child: CircularProgressIndicator()))
+            ]);
           }
-          if (_perm == false) return Column(children: [header, Expanded(child: _permissionCard(c))]);
+          if (_perm == false)
+            return Column(
+                children: [header, Expanded(child: _permissionCard(c))]);
 
           final q = _query.trim().toLowerCase();
           var items = sortedPdfs(store.pdfs, store.pdfSort);
           if (_favOnly) items = items.where((d) => d.fav).toList();
-          if (q.isNotEmpty) items = items.where((d) => d.name.toLowerCase().contains(q)).toList();
+          if (q.isNotEmpty)
+            items =
+                items.where((d) => d.name.toLowerCase().contains(q)).toList();
 
           return Column(children: [
             header,
@@ -9532,7 +11513,8 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
                 ),
                 const SizedBox(width: 8),
                 ChoiceChip(
-                  avatar: const Icon(Icons.star_rounded, size: 18, color: kWarn),
+                  avatar:
+                      const Icon(Icons.star_rounded, size: 18, color: kWarn),
                   label: const Text('Favourites'),
                   selected: _favOnly,
                   selectedColor: kAccent.withOpacity(0.35),
@@ -9544,20 +11526,23 @@ class _PdfLibraryPageState extends State<PdfLibraryPage> with WidgetsBindingObse
             if (_note != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
-                child: Text(_note!, style: const TextStyle(fontSize: 12.5, color: kBad)),
+                child: Text(_note!,
+                    style: const TextStyle(fontSize: 12.5, color: kBad)),
               ),
             Expanded(
               child: items.isEmpty
-                  ? ListView(padding: const EdgeInsets.only(top: 20), children: [
-                      EmptyCard(
-                        Icons.picture_as_pdf_rounded,
-                        _scanning
-                            ? 'Looking for PDFs on your phone...'
-                            : (store.pdfs.isEmpty
-                                ? 'No PDFs found yet.\nTap refresh to scan again.'
-                                : 'No PDFs match.'),
-                      ),
-                    ])
+                  ? ListView(
+                      padding: const EdgeInsets.only(top: 20),
+                      children: [
+                          EmptyCard(
+                            Icons.picture_as_pdf_rounded,
+                            _scanning
+                                ? 'Looking for PDFs on your phone...'
+                                : (store.pdfs.isEmpty
+                                    ? 'No PDFs found yet.\nTap refresh to scan again.'
+                                    : 'No PDFs match.'),
+                          ),
+                        ])
                   : ListView.builder(
                       physics: const ClampingScrollPhysics(
                         parent: AlwaysScrollableScrollPhysics(),
@@ -9603,8 +11588,10 @@ class PdfTile extends StatelessWidget {
     final d = isDark(context);
     final sub = [
       fmtBytes(doc.size),
-      DateFormat('d MMM yyyy').format(DateTime.fromMillisecondsSinceEpoch(doc.modified)),
-      if (doc.lastPage > 0) 'page ${doc.lastPage}${doc.pageCount > 0 ? '/${doc.pageCount}' : ''}',
+      DateFormat('d MMM yyyy')
+          .format(DateTime.fromMillisecondsSinceEpoch(doc.modified)),
+      if (doc.lastPage > 0)
+        'page ${doc.lastPage}${doc.pageCount > 0 ? '/${doc.pageCount}' : ''}',
     ].join(' · ');
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
@@ -9618,7 +11605,8 @@ class PdfTile extends StatelessWidget {
             decoration: BoxDecoration(
               color: Colors.white.withOpacity(d ? 0.08 : 0.6),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.white.withOpacity(d ? 0.14 : 0.8)),
+              border:
+                  Border.all(color: Colors.white.withOpacity(d ? 0.14 : 0.8)),
             ),
             child: Row(children: [
               Container(
@@ -9628,33 +11616,44 @@ class PdfTile extends StatelessWidget {
                   color: kPdfTool.withOpacity(0.16),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.picture_as_pdf_rounded, color: kPdfTool, size: 24),
+                child: const Icon(Icons.picture_as_pdf_rounded,
+                    color: kPdfTool, size: 24),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(doc.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: on)),
-                  const SizedBox(height: 3),
-                  Text(sub,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: on.withOpacity(0.6))),
-                ]),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(doc.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              color: on)),
+                      const SizedBox(height: 3),
+                      Text(sub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 12, color: on.withOpacity(0.6))),
+                    ]),
               ),
               IconButton(
                 visualDensity: VisualDensity.compact,
-                tooltip: doc.fav ? 'Remove from favourites' : 'Add to favourites',
-                icon: Icon(doc.fav ? Icons.star_rounded : Icons.star_border_rounded,
+                tooltip:
+                    doc.fav ? 'Remove from favourites' : 'Add to favourites',
+                icon: Icon(
+                    doc.fav ? Icons.star_rounded : Icons.star_border_rounded,
                     color: doc.fav ? kWarn : on.withOpacity(0.5)),
                 onPressed: () => store.togglePdfFav(doc),
               ),
               PopupMenuButton<String>(
-                icon: Icon(Icons.more_vert_rounded, color: on.withOpacity(0.55)),
+                icon:
+                    Icon(Icons.more_vert_rounded, color: on.withOpacity(0.55)),
                 color: d ? const Color(0xFF1B1636) : Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
                 onSelected: (v) {
                   if (v == 'rename') onRename();
                   if (v == 'share') onShare();
@@ -9664,8 +11663,11 @@ class PdfTile extends StatelessWidget {
                 itemBuilder: (_) => [
                   const PopupMenuItem(value: 'rename', child: Text('Rename')),
                   const PopupMenuItem(value: 'share', child: Text('Share')),
-                  const PopupMenuItem(value: 'info', child: Text('Information')),
-                  const PopupMenuItem(value: 'delete', child: Text('Delete', style: TextStyle(color: kBad))),
+                  const PopupMenuItem(
+                      value: 'info', child: Text('Information')),
+                  const PopupMenuItem(
+                      value: 'delete',
+                      child: Text('Delete', style: TextStyle(color: kBad))),
                 ],
               ),
             ]),
@@ -9687,8 +11689,10 @@ Color pdfBgColor(String m) {
 /// Reading backgrounds are applied as a colour filter over the rendered pages;
 /// the PDF file itself is never changed.
 ColorFilter pdfFilter(String m) {
-  if (m == 'sepia') return const ColorFilter.mode(Color(0xFFF1E4C8), BlendMode.multiply);
-  if (m == 'blue') return const ColorFilter.mode(Color(0xFFD7E8F7), BlendMode.multiply);
+  if (m == 'sepia')
+    return const ColorFilter.mode(Color(0xFFF1E4C8), BlendMode.multiply);
+  if (m == 'blue')
+    return const ColorFilter.mode(Color(0xFFD7E8F7), BlendMode.multiply);
   if (m == 'black') {
     return const ColorFilter.matrix(<double>[
       -1, 0, 0, 0, 255, //
@@ -9701,7 +11705,8 @@ ColorFilter pdfFilter(String m) {
 }
 
 PdfPageLayout horizontalPdfLayout(List<PdfPage> pages, PdfViewerParams params) {
-  final height = pages.fold<double>(0, (p, e) => math.max(p, e.height)) + params.margin * 2;
+  final height = pages.fold<double>(0, (p, e) => math.max(p, e.height)) +
+      params.margin * 2;
   final rects = <Rect>[];
   var x = params.margin;
   for (final pg in pages) {
@@ -9722,7 +11727,8 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
   late PdfViewerController _ctrl = PdfViewerController();
   PdfTextSearcher? _searcher;
   final TextEditingController _q = TextEditingController();
-  int _viewerGen = 0; // bumped to give the viewer a fresh start when the layout mode changes
+  int _viewerGen =
+      0; // bumped to give the viewer a fresh start when the layout mode changes
   bool _ready = false, _searchOpen = false, _hasText = true;
   int _page = 1, _pages = 0;
   Timer? _saveT, _snapT;
@@ -9771,8 +11777,11 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
           onSubmitted: (v) => Navigator.pop(ctx, v),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctl.text), child: const Text('Open')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, ctl.text),
+              child: const Text('Open')),
         ],
       ),
     );
@@ -9819,19 +11828,25 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
     if (n == null || !mounted) return;
     setState(() => _page = n);
     _saveT?.cancel();
-    _saveT = Timer(const Duration(milliseconds: 600), () => store.setPdfPage(widget.doc, n));
+    _saveT = Timer(const Duration(milliseconds: 600),
+        () => store.setPdfPage(widget.doc, n));
   }
 
   void _go(int n) {
     if (!_ready) return;
     final t = n.clamp(1, _pages).toInt();
-    _ctrl.goToPage(pageNumber: t, anchor: store.pdfHoriz ? PdfPageAnchor.center : null);
+    _ctrl.goToPage(
+        pageNumber: t, anchor: store.pdfHoriz ? PdfPageAnchor.center : null);
   }
 
   Future<void> _gotoDialog() async {
     if (!_ready) return;
     final v = await askNumber(context,
-        title: 'Go to page', value: _page, min: 1, max: _pages, unit: 'Page number');
+        title: 'Go to page',
+        value: _page,
+        min: 1,
+        max: _pages,
+        unit: 'Page number');
     if (v != null) _go(v);
   }
 
@@ -9855,18 +11870,22 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
     _snapT = Timer(const Duration(milliseconds: 90), () => _snap(delta));
   }
 
-  void _pointerCancel(PointerCancelEvent e) => _pointers = math.max(0, _pointers - 1);
+  void _pointerCancel(PointerCancelEvent e) =>
+      _pointers = math.max(0, _pointers - 1);
 
   Future<void> _snap(Offset delta) async {
     if (!mounted || !_ready) return;
     final scale = _ctrl.value.getMaxScaleOnAxis();
     _navScale ??= scale;
-    if (scale > _navScale! * 1.12) return; // zoomed in: let the reader pan freely
+    if (scale > _navScale! * 1.12)
+      return; // zoomed in: let the reader pan freely
     final dist = store.pdfHoriz ? delta.dx : delta.dy;
     var target = _ctrl.pageNumber ?? _page;
     if (dist.abs() > 36) target = _startPage + (dist < 0 ? 1 : -1);
     target = target.clamp(1, _pages).toInt();
-    await _ctrl.goToPage(pageNumber: target, anchor: store.pdfHoriz ? PdfPageAnchor.center : null);
+    await _ctrl.goToPage(
+        pageNumber: target,
+        anchor: store.pdfHoriz ? PdfPageAnchor.center : null);
     if (mounted) _navScale = _ctrl.value.getMaxScaleOnAxis();
   }
 
@@ -9916,7 +11935,8 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
           final matches = searcher?.matches.length ?? 0;
           final cur = searcher?.currentIndex;
 
-          Widget barBtn(IconData i, VoidCallback? f, {String? tip}) => IconButton(
+          Widget barBtn(IconData i, VoidCallback? f, {String? tip}) =>
+              IconButton(
                 tooltip: tip,
                 icon: Icon(i, color: f == null ? fg.withOpacity(0.3) : fg),
                 onPressed: f,
@@ -9931,15 +11951,24 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 color: fg.withOpacity(0.06),
                 child: Row(children: [
-                  barBtn(Icons.arrow_back_ios_new_rounded, () => Navigator.of(c).pop(), tip: 'Back'),
+                  barBtn(Icons.arrow_back_ios_new_rounded,
+                      () => Navigator.of(c).pop(),
+                      tip: 'Back'),
                   Expanded(
                     child: Text(widget.doc.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: fg)),
+                        style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: fg)),
                   ),
-                  barBtn(Icons.search_rounded, () => setState(() => _searchOpen = !_searchOpen), tip: 'Search'),
-                  barBtn(Icons.tune_rounded, () => showReaderSettings(c, _modeChanged), tip: 'Reading settings'),
+                  barBtn(Icons.search_rounded,
+                      () => setState(() => _searchOpen = !_searchOpen),
+                      tip: 'Search'),
+                  barBtn(Icons.tune_rounded,
+                      () => showReaderSettings(c, _modeChanged),
+                      tip: 'Reading settings'),
                 ]),
               ),
             ),
@@ -9955,53 +11984,67 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
                     child: Container(
                       color: fg.withOpacity(0.06),
                       padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _q,
-                              autofocus: true,
-                              textInputAction: TextInputAction.search,
-                              style: TextStyle(color: fg),
-                              cursorColor: fg,
-                              decoration: InputDecoration(
-                                hintText: 'Search in this PDF',
-                                hintStyle: TextStyle(color: fg.withOpacity(0.5)),
-                                border: InputBorder.none,
-                                isDense: true,
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _q,
+                                  autofocus: true,
+                                  textInputAction: TextInputAction.search,
+                                  style: TextStyle(color: fg),
+                                  cursorColor: fg,
+                                  decoration: InputDecoration(
+                                    hintText: 'Search in this PDF',
+                                    hintStyle:
+                                        TextStyle(color: fg.withOpacity(0.5)),
+                                    border: InputBorder.none,
+                                    isDense: true,
+                                  ),
+                                  onSubmitted: _search,
+                                ),
                               ),
-                              onSubmitted: _search,
-                            ),
-                          ),
-                          if (searcher?.isSearching ?? false)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 8),
-                              child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-                            )
-                          else if (_q.text.trim().isNotEmpty)
-                            Text(matches == 0 ? 'No matches' : '${(cur ?? 0) + 1} / $matches',
-                                style: TextStyle(fontSize: 12.5, color: fg.withOpacity(0.8))),
-                          barBtn(Icons.keyboard_arrow_up_rounded,
-                              matches > 0 ? searcher?.goToPrevMatch : null,
-                              tip: 'Previous match'),
-                          barBtn(Icons.keyboard_arrow_down_rounded,
-                              matches > 0 ? searcher?.goToNextMatch : null,
-                              tip: 'Next match'),
-                          barBtn(Icons.close_rounded, () {
-                            _q.clear();
-                            searcher?.resetTextSearch();
-                            setState(() => _searchOpen = false);
-                          }, tip: 'Close search'),
-                        ]),
-                        if (!_hasText)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 4, right: 8),
-                            child: Text(
-                              'This PDF looks scanned, so it has no searchable text. Text search needs a text layer (OCR is not included).',
-                              style: TextStyle(fontSize: 12, color: fg.withOpacity(0.7)),
-                            ),
-                          ),
-                      ]),
+                              if (searcher?.isSearching ?? false)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 8),
+                                  child: SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2)),
+                                )
+                              else if (_q.text.trim().isNotEmpty)
+                                Text(
+                                    matches == 0
+                                        ? 'No matches'
+                                        : '${(cur ?? 0) + 1} / $matches',
+                                    style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: fg.withOpacity(0.8))),
+                              barBtn(Icons.keyboard_arrow_up_rounded,
+                                  matches > 0 ? searcher?.goToPrevMatch : null,
+                                  tip: 'Previous match'),
+                              barBtn(Icons.keyboard_arrow_down_rounded,
+                                  matches > 0 ? searcher?.goToNextMatch : null,
+                                  tip: 'Next match'),
+                              barBtn(Icons.close_rounded, () {
+                                _q.clear();
+                                searcher?.resetTextSearch();
+                                setState(() => _searchOpen = false);
+                              }, tip: 'Close search'),
+                            ]),
+                            if (!_hasText)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.only(bottom: 4, right: 8),
+                                child: Text(
+                                  'This PDF looks scanned, so it has no searchable text. Text search needs a text layer (OCR is not included).',
+                                  style: TextStyle(
+                                      fontSize: 12, color: fg.withOpacity(0.7)),
+                                ),
+                              ),
+                          ]),
                     ),
                   ),
           );
@@ -10013,18 +12056,26 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
               child: Container(
                 height: 52,
                 color: fg.withOpacity(0.06),
-                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  barBtn(Icons.chevron_left_rounded, _page > 1 ? () => _go(_page - 1) : null, tip: 'Previous page'),
+                child:
+                    Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  barBtn(Icons.chevron_left_rounded,
+                      _page > 1 ? () => _go(_page - 1) : null,
+                      tip: 'Previous page'),
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: _gotoDialog,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 18, vertical: 10),
                       child: Text(_pages == 0 ? '– / –' : '$_page / $_pages',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: fg)),
+                          style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: fg)),
                     ),
                   ),
-                  barBtn(Icons.chevron_right_rounded, _page < _pages ? () => _go(_page + 1) : null,
+                  barBtn(Icons.chevron_right_rounded,
+                      _page < _pages ? () => _go(_page + 1) : null,
                       tip: 'Next page'),
                 ]),
               ),
@@ -10053,7 +12104,8 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
                           passwordProvider: _askPassword,
                           params: PdfViewerParams(
                             backgroundColor: Colors.white,
-                            layoutPages: store.pdfHoriz ? horizontalPdfLayout : null,
+                            layoutPages:
+                                store.pdfHoriz ? horizontalPdfLayout : null,
                             pagePaintCallbacks: searcher == null
                                 ? const []
                                 : [searcher.pageTextMatchPaintCallback],
@@ -10070,7 +12122,9 @@ class _PdfReaderPageState extends State<PdfReaderPage> {
                   ),
                   if (dim > 0)
                     Positioned.fill(
-                      child: IgnorePointer(child: ColoredBox(color: Colors.black.withOpacity(dim))),
+                      child: IgnorePointer(
+                          child:
+                              ColoredBox(color: Colors.black.withOpacity(dim))),
                     ),
                 ]),
               ),
@@ -10113,12 +12167,15 @@ Future<void> showReaderSettings(BuildContext context, VoidCallback onChanged) {
         iconTheme: const IconThemeData(color: violet, size: 22),
         switchTheme: SwitchThemeData(
           thumbColor: WidgetStateProperty.resolveWith((states) =>
-              states.contains(WidgetState.selected) ? Colors.white : secondaryText),
+              states.contains(WidgetState.selected)
+                  ? Colors.white
+                  : secondaryText),
           trackColor: WidgetStateProperty.resolveWith((states) =>
               states.contains(WidgetState.selected)
                   ? violet.withOpacity(0.78)
                   : Colors.white.withOpacity(0.20)),
-          trackOutlineColor: WidgetStateProperty.all(Colors.white.withOpacity(0.16)),
+          trackOutlineColor:
+              WidgetStateProperty.all(Colors.white.withOpacity(0.16)),
         ),
         sliderTheme: const SliderThemeData(
           activeTrackColor: violet,
@@ -10134,7 +12191,8 @@ Future<void> showReaderSettings(BuildContext context, VoidCallback onChanged) {
         child: ListenableBuilder(
           listenable: store,
           builder: (c, _) {
-            Widget settingRow(IconData icon, String title, bool value, VoidCallback toggle) {
+            Widget settingRow(
+                IconData icon, String title, bool value, VoidCallback toggle) {
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 5),
                 child: Row(
@@ -10197,7 +12255,9 @@ Future<void> showReaderSettings(BuildContext context, VoidCallback onChanged) {
                               color: pdfBgColor(key),
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: selected ? violet : Colors.white.withOpacity(0.34),
+                                color: selected
+                                    ? violet
+                                    : Colors.white.withOpacity(0.34),
                                 width: selected ? 3 : 1,
                               ),
                               boxShadow: selected
@@ -10228,7 +12288,8 @@ Future<void> showReaderSettings(BuildContext context, VoidCallback onChanged) {
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 12,
-                              fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                              fontWeight:
+                                  selected ? FontWeight.w800 : FontWeight.w500,
                               color: selected ? primaryText : secondaryText,
                             ),
                           ),
@@ -10302,11 +12363,14 @@ Future<void> showReaderSettings(BuildContext context, VoidCallback onChanged) {
                                 ],
                               ),
                               const SizedBox(height: 15),
-                              Divider(color: Colors.white.withOpacity(0.12), height: 1),
+                              Divider(
+                                  color: Colors.white.withOpacity(0.12),
+                                  height: 1),
                               const SizedBox(height: 14),
                               Row(
                                 children: const [
-                                  Icon(Icons.brightness_6_rounded, color: violet, size: 22),
+                                  Icon(Icons.brightness_6_rounded,
+                                      color: violet, size: 22),
                                   SizedBox(width: 12),
                                   Text(
                                     'Brightness',
@@ -10319,7 +12383,8 @@ Future<void> showReaderSettings(BuildContext context, VoidCallback onChanged) {
                                 ],
                               ),
                               Slider(
-                                value: store.pdfBright.clamp(0.25, 1.0).toDouble(),
+                                value:
+                                    store.pdfBright.clamp(0.25, 1.0).toDouble(),
                                 min: 0.25,
                                 max: 1.0,
                                 onChanged: (value) {
@@ -10328,7 +12393,9 @@ Future<void> showReaderSettings(BuildContext context, VoidCallback onChanged) {
                                 },
                               ),
                               const SizedBox(height: 5),
-                              Divider(color: Colors.white.withOpacity(0.12), height: 1),
+                              Divider(
+                                  color: Colors.white.withOpacity(0.12),
+                                  height: 1),
                               const SizedBox(height: 7),
                               settingRow(
                                 Icons.screen_lock_portrait_rounded,
@@ -10339,7 +12406,9 @@ Future<void> showReaderSettings(BuildContext context, VoidCallback onChanged) {
                                   store.savePdfPrefs();
                                 },
                               ),
-                              Divider(color: Colors.white.withOpacity(0.10), height: 1),
+                              Divider(
+                                  color: Colors.white.withOpacity(0.10),
+                                  height: 1),
                               settingRow(
                                 Icons.swap_horiz_rounded,
                                 'Horizontal reading',
@@ -10349,7 +12418,9 @@ Future<void> showReaderSettings(BuildContext context, VoidCallback onChanged) {
                                   store.savePdfPrefs();
                                 },
                               ),
-                              Divider(color: Colors.white.withOpacity(0.10), height: 1),
+                              Divider(
+                                  color: Colors.white.withOpacity(0.10),
+                                  height: 1),
                               settingRow(
                                 Icons.auto_stories_rounded,
                                 'Page by page',
