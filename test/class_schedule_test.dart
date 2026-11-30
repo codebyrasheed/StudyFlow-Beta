@@ -138,13 +138,22 @@ void main() {
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     await app.store.load();
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const habitDescription =
+        'Build consistency, track progress and develop better daily habits.';
     await tester.pumpWidget(const MaterialApp(home: app.ToolsHubPage()));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('tool_Classes Manager')), findsOneWidget);
+    expect(find.text(habitDescription), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     app.store.setToolsHubHorizontal(true);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('tool_Classes Manager')), findsOneWidget);
+    expect(find.text(habitDescription), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     app.store.setToolsHubHorizontal(false);
@@ -207,6 +216,38 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await tester.pumpAndSettle();
     expect(app.store.classSchedules, isEmpty);
+  });
+
+  testWidgets(
+      'Classes Manager header plus opens Add form with existing classes',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await app.store.load();
+    app.store.classSchedules.clear();
+    app.store.addClassSchedule(schedule(id: 'one', name: 'Networks'));
+    app.store.addClassSchedule(
+        schedule(id: 'two', name: 'Aptitude', start: 11 * 60));
+    await tester.pumpWidget(const MaterialApp(home: app.ClassesManagerPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Networks'), findsOneWidget);
+    expect(find.text('Aptitude'), findsOneWidget);
+    final headerPlus = find.byIcon(Icons.add_rounded);
+    expect(headerPlus, findsOneWidget);
+    await tester.tap(headerPlus);
+    await tester.pumpAndSettle();
+    expect(find.byType(app.ClassScheduleForm), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).at(0), 'Extra Seminar');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Lab 02');
+    await tester.tap(find.widgetWithText(FilterChip, 'Mon'));
+    tester.testTextInput.hide();
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).last, const Offset(0, -420));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Add class'));
+    await tester.pumpAndSettle();
+    expect(app.store.classSchedules, hasLength(3));
+    expect(find.text('Extra Seminar'), findsOneWidget);
   });
 
   testWidgets('Dashboard class card refreshes when Store schedule changes',
@@ -325,13 +366,18 @@ void main() {
         home: const app.ClassesManagerPage(),
       ));
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.add_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.add_rounded), findsNWidgets(2));
       final buttonFinder = find.widgetWithText(FilledButton, 'Add class');
       expect(buttonFinder, findsOneWidget);
       final button = tester.widget<FilledButton>(buttonFinder);
       expect(button.style?.backgroundColor?.resolve({}), app.kAccent);
       expect(button.style?.foregroundColor?.resolve({}), Colors.white);
       expect(button.style?.textStyle?.resolve({})?.fontWeight, FontWeight.w700);
+      await tester.tap(find.byIcon(Icons.add_rounded).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(app.ClassScheduleForm), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
       await tester.tap(buttonFinder);
       await tester.pumpAndSettle();
       expect(find.byType(app.ClassScheduleForm), findsOneWidget);

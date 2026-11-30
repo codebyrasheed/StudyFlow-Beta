@@ -7474,7 +7474,7 @@ final List<ToolDef> kTools = [
   ),
   ToolDef(
     name: 'Habit Tracker',
-    desc: 'Build habits and track your streaks.',
+    desc: 'Build consistency, track progress and develop better daily habits.',
     icon: Icons.track_changes_rounded,
     color: kHabitTool,
     page: () => const HabitTrackerPage(),
@@ -7672,6 +7672,10 @@ class ClassesManagerPage extends StatelessWidget {
                 SubHeader(
                   title: 'Classes Manager',
                   subtitle: 'Your recurring weekly schedule',
+                  actions: [
+                    GlassIconBtn(Icons.add_rounded,
+                        () => showClassScheduleForm(context)),
+                  ],
                 ),
                 if (store.classSchedules.isEmpty)
                   Padding(
@@ -8180,15 +8184,13 @@ class ToolTile extends StatelessWidget {
       textAlign: horizontalView ? TextAlign.center : TextAlign.left,
       style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: on),
     );
-    final description = isHabitTracker
-        ? null
-        : Text(
-            tool.desc,
-            maxLines: horizontalView ? 2 : null,
-            overflow: horizontalView ? TextOverflow.ellipsis : null,
-            textAlign: horizontalView ? TextAlign.center : TextAlign.left,
-            style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6)),
-          );
+    final description = Text(
+      tool.desc,
+      maxLines: horizontalView ? 2 : null,
+      overflow: horizontalView ? TextOverflow.ellipsis : null,
+      textAlign: horizontalView ? TextAlign.center : TextAlign.left,
+      style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6)),
+    );
     if (horizontalView) {
       return Glass(
         radius: 22,
@@ -8199,10 +8201,8 @@ class ToolTile extends StatelessWidget {
             icon,
             const SizedBox(height: 10),
             title,
-            if (description != null) ...[
-              const SizedBox(height: 4),
-              description,
-            ],
+            const SizedBox(height: 4),
+            description,
           ]),
         ),
       );
@@ -8219,10 +8219,8 @@ class ToolTile extends StatelessWidget {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               title,
-              if (description != null) ...[
-                const SizedBox(height: 2),
-                description,
-              ],
+              const SizedBox(height: 2),
+              description,
             ]),
           ),
           if (!isHabitTracker)
