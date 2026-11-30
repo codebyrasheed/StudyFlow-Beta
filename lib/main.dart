@@ -1192,41 +1192,52 @@ class PageHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
       child: LayoutBuilder(builder: (context, constraints) {
-        final heading =
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  fontSize: 28, fontWeight: FontWeight.w800, color: on)),
-          const SizedBox(height: 2),
-          Text(subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 13.5, color: on.withOpacity(0.6))),
-        ]);
-        final actions = Row(mainAxisSize: MainAxisSize.min, children: [
-          if (action != null) ...[action!, const SizedBox(width: 8)],
-          const NotificationBell(),
-          if (trailingAction != null) ...[
-            const SizedBox(width: 8),
-            trailingAction!
+        final actionCount =
+            1 + (action == null ? 0 : 1) + (trailingAction == null ? 0 : 1);
+        final actionWidth = actionCount * 44.0 + (actionCount - 1) * 8.0;
+        final headingWidth = constraints.maxWidth - actionWidth - 12;
+        final titleSize =
+            headingWidth < 145 ? 21.0 : (headingWidth < 190 ? 24.0 : 28.0);
+        final subtitleSize = headingWidth < 145 ? 12.0 : 13.5;
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: titleSize,
+                            fontWeight: FontWeight.w800,
+                            color: on)),
+                    const SizedBox(height: 2),
+                    Text(subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: subtitleSize,
+                            color: on.withOpacity(0.6))),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              if (action != null) ...[action!, const SizedBox(width: 8)],
+              const NotificationBell(),
+              if (trailingAction != null) ...[
+                const SizedBox(width: 8),
+                trailingAction!
+              ],
+            ]),
           ],
-        ]);
-        if (constraints.maxWidth < 520) {
-          return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                heading,
-                const SizedBox(height: 12),
-                Align(alignment: Alignment.centerRight, child: actions),
-              ]);
-        }
-        return Row(children: [
-          Expanded(child: heading),
-          const SizedBox(width: 12),
-          actions,
-        ]);
+        );
       }),
     );
   }
@@ -3338,11 +3349,6 @@ class _AssignmentsPageState extends State<AssignmentsPage> {
                 PageHeader(
                   title: 'Assignments',
                   subtitle: 'Exams & deadlines by date',
-                  action: GlassIconBtn(
-                    Icons.tune_rounded,
-                    () => openScreen(
-                        c, const SettingsPage(showAssignmentsFirst: true)),
-                  ),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
@@ -7607,6 +7613,14 @@ const _classWeekdays = <int, String>{
   DateTime.saturday: 'Saturday',
 };
 
+ButtonStyle _classPrimaryButtonStyle() => FilledButton.styleFrom(
+      backgroundColor: kAccent,
+      foregroundColor: Colors.white,
+      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+    );
+
 class ClassesManagerPage extends StatelessWidget {
   const ClassesManagerPage({super.key});
 
@@ -7658,10 +7672,6 @@ class ClassesManagerPage extends StatelessWidget {
                 SubHeader(
                   title: 'Classes Manager',
                   subtitle: 'Your recurring weekly schedule',
-                  actions: [
-                    GlassIconBtn(Icons.add_rounded,
-                        () => showClassScheduleForm(context)),
-                  ],
                 ),
                 if (store.classSchedules.isEmpty)
                   Padding(
@@ -7686,6 +7696,7 @@ class ClassesManagerPage extends StatelessWidget {
                                     onSurf(context).withValues(alpha: 0.65))),
                         const SizedBox(height: 12),
                         FilledButton.icon(
+                          style: _classPrimaryButtonStyle(),
                           onPressed: () => showClassScheduleForm(context),
                           icon: const Icon(Icons.add_rounded),
                           label: const Text('Add class'),
@@ -8100,6 +8111,7 @@ class _ClassScheduleFormState extends State<ClassScheduleForm> {
                   ),
                 const SizedBox(height: 18),
                 FilledButton(
+                    style: _classPrimaryButtonStyle(),
                     onPressed: _save,
                     child:
                         Text(existing == null ? 'Add class' : 'Save changes')),

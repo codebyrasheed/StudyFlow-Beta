@@ -256,4 +256,87 @@ void main() {
     }
     expect(find.text('No classes scheduled for today.'), findsOneWidget);
   });
+
+  testWidgets('main headers keep heading and actions aligned at 320px',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final cases = <(String, Widget, int)>[
+      (
+        'Dashboard',
+        app.PageHeader(
+          title: 'Dashboard',
+          subtitle: 'Monday, 30 November',
+          action: app.GlassIconBtn(Icons.grid_view_rounded, () {}),
+          trailingAction: app.GlassIconBtn(Icons.settings_rounded, () {}),
+        ),
+        3,
+      ),
+      (
+        'Assignments',
+        const app.PageHeader(
+            title: 'Assignments', subtitle: 'Exams & deadlines by date'),
+        1,
+      ),
+      (
+        'Calendar',
+        const app.PageHeader(
+            title: 'Calendar', subtitle: 'Exams, assignments & habits'),
+        1,
+      ),
+      (
+        'Attendance',
+        app.PageHeader(
+          title: 'Attendance',
+          subtitle: 'Track your college days',
+          action: app.GlassIconBtn(Icons.tune_rounded, () {}),
+        ),
+        2,
+      ),
+    ];
+
+    for (final (title, header, iconCount) in cases) {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SafeArea(
+            child: SizedBox(width: 320, child: header),
+          ),
+        ),
+      ));
+      await tester.pump();
+      expect(find.text(title), findsOneWidget);
+      expect(find.byType(app.GlassIconBtn), findsNWidgets(iconCount));
+      final heading = tester.getRect(find.byType(FittedBox).first);
+      final bell = tester.getRect(find.byType(app.NotificationBell));
+      expect((heading.center.dy - bell.center.dy).abs(), lessThan(2));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('Classes Manager uses one styled Add Class button in both themes',
+      (tester) async {
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      await tester.pumpWidget(MaterialApp(
+        theme: ThemeData.light(),
+        darkTheme: ThemeData.dark(),
+        themeMode: mode,
+        home: const app.ClassesManagerPage(),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.add_rounded), findsOneWidget);
+      final buttonFinder = find.widgetWithText(FilledButton, 'Add class');
+      expect(buttonFinder, findsOneWidget);
+      final button = tester.widget<FilledButton>(buttonFinder);
+      expect(button.style?.backgroundColor?.resolve({}), app.kAccent);
+      expect(button.style?.foregroundColor?.resolve({}), Colors.white);
+      expect(button.style?.textStyle?.resolve({})?.fontWeight, FontWeight.w700);
+      await tester.tap(buttonFinder);
+      await tester.pumpAndSettle();
+      expect(find.byType(app.ClassScheduleForm), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+    }
+  });
 }
