@@ -348,6 +348,8 @@ class Store extends ChangeNotifier {
   bool permAsked = false;
   List<QuickLink> links = [];
   bool quickLinksHorizontal = true;
+  bool toolsHubHorizontal = false;
+  bool hapticFeedbackEnabled = true;
   bool swipeActions = true;
   bool compactHabitView = false;
   List<LibDoc> pdfs = [];
@@ -427,8 +429,10 @@ class Store extends ChangeNotifier {
       }
       pomoSound = _p!.getBool('pomoSound') ?? true;
       pomoNotify = _p!.getBool('pomoNotify') ?? true;
+      hapticFeedbackEnabled = _p!.getBool('hapticFeedbackEnabled') ?? true;
       swipeActions = _p!.getBool('swipeActions') ?? true;
       quickLinksHorizontal = _p!.getBool('quickLinksHorizontal') ?? true;
+      toolsHubHorizontal = _p!.getBool('toolsHubHorizontal') ?? false;
       compactHabitView = _p!.getBool('compactHabitView') ?? false;
       final pi = _p!.getString('pdfIndex');
       if (pi != null) {
@@ -659,10 +663,24 @@ class Store extends ChangeNotifier {
     _save();
   }
 
+  void setHapticFeedbackEnabled(bool value) {
+    if (hapticFeedbackEnabled == value) return;
+    hapticFeedbackEnabled = value;
+    _p?.setBool('hapticFeedbackEnabled', value);
+    notifyListeners();
+  }
+
   void setQuickLinksHorizontal(bool value) {
     if (quickLinksHorizontal == value) return;
     quickLinksHorizontal = value;
     _p?.setBool('quickLinksHorizontal', value);
+    notifyListeners();
+  }
+
+  void setToolsHubHorizontal(bool value) {
+    if (toolsHubHorizontal == value) return;
+    toolsHubHorizontal = value;
+    _p?.setBool('toolsHubHorizontal', value);
     notifyListeners();
   }
 
@@ -855,6 +873,17 @@ class Store extends ChangeNotifier {
 }
 
 final store = Store();
+
+void _runHaptic(Future<void> Function() feedback) {
+  if (!store.hapticFeedbackEnabled) return;
+  try {
+    unawaited(feedback().catchError((Object _) {}));
+  } catch (_) {}
+}
+
+void lightHaptic() => _runHaptic(HapticFeedback.lightImpact);
+void selectionHaptic() => _runHaptic(HapticFeedback.selectionClick);
+void completionHaptic() => _runHaptic(HapticFeedback.heavyImpact);
 
 // ───────────────────────── app ─────────────────────────
 Future<void> main() async {
@@ -1159,6 +1188,7 @@ InputDecoration deco(BuildContext c, String label) => InputDecoration(
 
 // ───────────────────────── shell ─────────────────────────
 final navIndex = ValueNotifier<int>(0);
+final assignmentsFilter = ValueNotifier<String>('All');
 
 class Shell extends StatelessWidget {
   const Shell({super.key});
@@ -1223,7 +1253,7 @@ class NavBar extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
-                if (!sel) HapticFeedback.selectionClick();
+                if (!sel) selectionHaptic();
                 onTap(i);
               },
               child: AnimatedContainer(
@@ -1262,10 +1292,12 @@ class NavBar extends StatelessWidget {
 class StatCard extends StatelessWidget {
   final String value, label;
   final Color color;
-  const StatCard(this.value, this.label, this.color, {super.key});
+  final VoidCallback? onTap;
+  const StatCard(this.value, this.label, this.color, {super.key, this.onTap});
   @override
   Widget build(BuildContext context) => Glass(
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
+        onTap: onTap,
         child: SizedBox(
           width: double.infinity,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1295,10 +1327,14 @@ class DashboardPage extends StatelessWidget {
             PageHeader(
               title: 'Dashboard',
               subtitle: DateFormat('EEEE, d MMMM').format(today),
-              action: GlassIconBtn(
-                Icons.grid_view_rounded,
-                () => openScreen(c, const ToolsHubPage()),
-              ),
+              action: Row(mainAxisSize: MainAxisSize.min, children: [
+                GlassIconBtn(Icons.settings_rounded, () => showHapticSettings(c)),
+                const SizedBox(width: 8),
+                GlassIconBtn(
+                  Icons.grid_view_rounded,
+                  () => openScreen(c, const ToolsHubPage()),
+                ),
+              ]),
             ),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 20),
@@ -1308,17 +1344,32 @@ class DashboardPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Row(children: [
-                Expanded(child: StatCard('$exams', 'Upcoming exams', kExam)),
+                Expanded(
+                  child: StatCard(
+                    '$exams',
+                    'Upcoming exams',
+                    kExam,
+                    onTap: () {
+                      assignmentsFilter.value = 'Exam';
+                      navIndex.value = 1;
+                    },
+                  ),
+                ),
                 const SizedBox(width: 10),
-                Expanded(child: StatCard('${up.length - exams}', 'Assignments due', kAssign)),
+                Expanded(
+                  child: StatCard(
+                    '${up.length - exams}',
+                    'Assignments due',
+                    kAssign,
+                    onTap: () {
+                      assignmentsFilter.value = 'Assignment';
+                      navIndex.value = 1;
+                    },
+                  ),
+                ),
               ]),
             ),
             const SizedBox(height: 14),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20),
-              child: AttendanceSummary(),
-            ),
-            const SizedBox(height: 6),
             const SectionTitle('Coming up'),
             if (up.isEmpty)
               const EmptyCard(Icons.coffee_rounded, 'Nothing due. Enjoy the free time!')
@@ -1329,6 +1380,54 @@ class DashboardPage extends StatelessWidget {
       },
     );
   }
+}
+
+Future<void> showHapticSettings(BuildContext context) {
+  return showModalBottomSheet(
+    context: context,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) => ListenableBuilder(
+      listenable: store,
+      builder: (c, _) {
+        final on = onSurf(c);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: Glass(
+            radius: 30,
+            opacity: isDark(c) ? 0.18 : 0.9,
+            padding: const EdgeInsets.all(22),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Settings',
+                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: on),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(children: [
+                const Icon(Icons.vibration_rounded, color: kAccent),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Haptic feedback',
+                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: on)),
+                    Text('Use subtle vibration for actions',
+                        style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6))),
+                  ]),
+                ),
+                Switch(
+                  value: store.hapticFeedbackEnabled,
+                  activeTrackColor: kAccent,
+                  onChanged: store.setHapticFeedbackEnabled,
+                ),
+              ]),
+            ]),
+          ),
+        );
+      },
+    ),
+  );
 }
 
 class HabitCompletionButton extends StatelessWidget {
@@ -1357,10 +1456,10 @@ class HabitCompletionButton extends StatelessWidget {
                   final result = await store.toggleHabit(habit, today);
                   if (!context.mounted) return;
                   if (result == HabitToggleResult.completed) {
-                    HapticFeedback.lightImpact();
+                    lightHaptic();
                   } else if (result == HabitToggleResult.partial ||
                       result == HabitToggleResult.undone) {
-                    HapticFeedback.selectionClick();
+                      selectionHaptic();
                   }
                 },
                 child: AnimatedContainer(
@@ -1603,7 +1702,7 @@ class _HabitIconPickerSheetState extends State<_HabitIconPickerSheet> {
                           child: InkWell(
                             borderRadius: BorderRadius.circular(14),
                             onTap: () {
-                              HapticFeedback.selectionClick();
+                              selectionHaptic();
                               Navigator.pop(context, key);
                             },
                             child: AnimatedContainer(
@@ -1675,7 +1774,7 @@ class _WeekdaySelector extends StatelessWidget {
     Widget shortcut(String label, bool active, Set<int> target) => InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: () {
-            HapticFeedback.selectionClick();
+            selectionHaptic();
             onChanged(Set<int>.from(target));
           },
           child: Container(
@@ -1712,7 +1811,7 @@ class _WeekdaySelector extends StatelessWidget {
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: () {
-                  HapticFeedback.selectionClick();
+                  selectionHaptic();
                   final next = Set<int>.from(selectedDays);
                   if (sel) {
                     next.remove(d.$1);
@@ -1984,7 +2083,7 @@ class _HabitFormSheetState extends State<_HabitFormSheet> {
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () {
-              HapticFeedback.selectionClick();
+              selectionHaptic();
               onTap();
             },
             child: AnimatedContainer(
@@ -2378,7 +2477,7 @@ class AssignmentTile extends StatelessWidget {
       confirmDismiss: (dir) async {
         if (dir == DismissDirection.startToEnd) {
           // swipe right: toggle done, the card stays in place
-          HapticFeedback.selectionClick();
+          selectionHaptic();
           a.done = !a.done;
           store.updateAssignment(a);
           return false;
@@ -2553,6 +2652,7 @@ Future<void> showAssignmentSheet(BuildContext context, {Assignment? a, DateTime?
                 child: FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: kAccent,
+                    foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 15),
                   ),
                   onPressed: () {
@@ -2574,7 +2674,14 @@ Future<void> showAssignmentSheet(BuildContext context, {Assignment? a, DateTime?
                     }
                     Navigator.pop(ctx);
                   },
-                  child: Text(a == null ? 'Add' : 'Save changes', style: const TextStyle(fontSize: 16)),
+                  child: Text(
+                    a == null ? 'Add' : 'Save changes',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
                 ),
               ),
             ]),
@@ -2592,12 +2699,12 @@ class AssignmentsPage extends StatefulWidget {
 }
 
 class _AssignmentsPageState extends State<AssignmentsPage> {
-  String filter = 'All';
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: store,
+      listenable: Listenable.merge([store, assignmentsFilter]),
       builder: (c, _) {
+        final filter = assignmentsFilter.value;
         final today = dateOnly(DateTime.now());
         final all = store.sorted.where((a) => filter == 'All' || a.type == filter).toList();
         final overdue = all.where((a) => !a.done && dateOnly(a.date).isBefore(today)).toList();
@@ -2623,7 +2730,7 @@ class _AssignmentsPageState extends State<AssignmentsPage> {
                     label: Text(f == 'All' ? 'All' : '${f}s'),
                     selected: filter == f,
                     selectedColor: kAccent.withOpacity(0.35),
-                    onSelected: (_) => setState(() => filter = f),
+                    onSelected: (_) => assignmentsFilter.value = f,
                   );
                 }).toList(),
               ),
@@ -3017,6 +3124,7 @@ Future<void> showAttendanceSheet(BuildContext context, DateTime day) {
                   child: FilledButton(
                     style: FilledButton.styleFrom(
                       backgroundColor: kAccent,
+                      foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 15),
                     ),
                     onPressed: (choice == null || choice == current)
@@ -3025,7 +3133,14 @@ Future<void> showAttendanceSheet(BuildContext context, DateTime day) {
                             store.setAttendance(day, choice);
                             Navigator.pop(ctx);
                           },
-                    child: const Text('Save', style: TextStyle(fontSize: 16)),
+                    child: const Text(
+                      'Save',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
                 ),
               ]),
@@ -3412,7 +3527,10 @@ class _AttendanceGradientButtonState extends State<AttendanceGradientButton> {
         onTapDown: (_) => setState(() => _pressed = true),
         onTapCancel: () => setState(() => _pressed = false),
         onTapUp: (_) => setState(() => _pressed = false),
-        onTap: widget.onPressed,
+        onTap: () {
+          lightHaptic();
+          widget.onPressed();
+        },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOut,
@@ -6236,13 +6354,90 @@ class ToolsHubPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return screenFrame(
       context,
-      RevealList(
-        page: 'tools',
-        padding: const EdgeInsets.only(bottom: 40),
-        children: [
-          const SubHeader(title: 'Tools Hub', subtitle: 'Handy utilities in one place'),
-          ...kTools.map((t) => ToolTile(key: ValueKey('tool_${t.name}'), tool: t)),
-        ],
+      ListenableBuilder(
+        listenable: store,
+        builder: (c, _) {
+          final horizontal = store.toolsHubHorizontal;
+          final Widget tools = horizontal
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: LayoutBuilder(
+                    builder: (ctx, constraints) {
+                      final columns =
+                          (constraints.maxWidth / 160).floor().clamp(1, 3).toInt();
+                      return GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        padding: EdgeInsets.zero,
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          childAspectRatio: 0.85,
+                        ),
+                        itemCount: kTools.length,
+                        itemBuilder: (ctx, index) => ToolTile(
+                          key: ValueKey('tool_${kTools[index].name}'),
+                          tool: kTools[index],
+                          horizontalView: true,
+                        ),
+                      );
+                    },
+                  ),
+                )
+              : Column(
+                  children: kTools
+                      .map((tool) => ToolTile(
+                            key: ValueKey('tool_${tool.name}'),
+                            tool: tool,
+                            horizontalView: false,
+                          ))
+                      .toList(),
+                );
+          return RevealList(
+            page: 'tools',
+            padding: const EdgeInsets.only(bottom: 40),
+            children: [
+              SubHeader(
+                title: 'Tools Hub',
+                subtitle: 'Handy utilities in one place',
+                actions: [
+                  Tooltip(
+                    message: horizontal ? 'Switch to vertical view' : 'Switch to horizontal view',
+                    child: GlassIconBtn(
+                      horizontal ? Icons.view_agenda_outlined : Icons.grid_view_rounded,
+                      () => store.setToolsHubHorizontal(!store.toolsHubHorizontal),
+                    ),
+                  ),
+                ],
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeInOutCubic,
+                alignment: Alignment.topCenter,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.025),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey(horizontal),
+                    child: tools,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -6250,35 +6445,74 @@ class ToolsHubPage extends StatelessWidget {
 
 class ToolTile extends StatelessWidget {
   final ToolDef tool;
-  const ToolTile({super.key, required this.tool});
+  final bool horizontalView;
+  const ToolTile({super.key, required this.tool, required this.horizontalView});
   @override
   Widget build(BuildContext context) {
     final on = onSurf(context);
+    final isHabitTracker = tool.name == 'Habit Tracker';
+    final icon = Container(
+      width: horizontalView ? 48 : 52,
+      height: horizontalView ? 48 : 52,
+      decoration: BoxDecoration(
+        color: tool.color.withOpacity(0.2),
+        borderRadius: BorderRadius.circular(horizontalView ? 15 : 16),
+      ),
+      child: Icon(tool.icon, color: tool.color, size: horizontalView ? 24 : 26),
+    );
+    final title = Text(
+      tool.name,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      textAlign: horizontalView ? TextAlign.center : TextAlign.left,
+      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: on),
+    );
+    final description = isHabitTracker
+        ? null
+        : Text(
+            tool.desc,
+            maxLines: horizontalView ? 2 : null,
+            overflow: horizontalView ? TextOverflow.ellipsis : null,
+            textAlign: horizontalView ? TextAlign.center : TextAlign.left,
+            style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6)),
+          );
+    if (horizontalView) {
+      return Glass(
+        radius: 22,
+        padding: const EdgeInsets.all(14),
+        onTap: () => openScreen(context, tool.page()),
+        child: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            icon,
+            const SizedBox(height: 10),
+            title,
+            if (description != null) ...[
+              const SizedBox(height: 4),
+              description,
+            ],
+          ]),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
       child: Glass(
         padding: const EdgeInsets.all(16),
         onTap: () => openScreen(context, tool.page()),
         child: Row(children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              color: tool.color.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Icon(tool.icon, color: tool.color, size: 26),
-          ),
+          icon,
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tool.name,
-                  style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: on)),
-              const SizedBox(height: 2),
-              Text(tool.desc, style: TextStyle(fontSize: 12.5, color: on.withOpacity(0.6))),
+              title,
+              if (description != null) ...[
+                const SizedBox(height: 2),
+                description,
+              ],
             ]),
           ),
-          Icon(Icons.chevron_right_rounded, color: on.withOpacity(0.5)),
+          if (!isHabitTracker)
+            Icon(Icons.chevron_right_rounded, color: on.withOpacity(0.5)),
         ]),
       ),
     );
@@ -6388,6 +6622,7 @@ Future<void> showQuickLinkSheet(BuildContext context, {QuickLink? link}) {
         if (n.isEmpty || u == null) return;
         if (link == null) {
           store.addLink(QuickLink(id: newId(), name: n, url: u, icon: icon));
+          lightHaptic();
         } else {
           link.name = n;
           link.url = u;
@@ -6463,11 +6698,16 @@ Future<void> showQuickLinkSheet(BuildContext context, {QuickLink? link}) {
                 child: FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: kAccent,
+                    foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 15),
                   ),
                   onPressed: save,
                   child: Text(link == null ? 'Add quick link' : 'Save changes',
-                      style: const TextStyle(fontSize: 16)),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      )),
                 ),
               ),
             ]),
@@ -6564,10 +6804,16 @@ class _QuickLinksPageState extends State<QuickLinksPage> {
             ),
             const SizedBox(height: 18),
             FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: kAccent),
+              style: FilledButton.styleFrom(
+                backgroundColor: kAccent,
+                foregroundColor: Colors.white,
+              ),
               onPressed: () => showQuickLinkSheet(c),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Add quick link'),
+              label: const Text(
+                'Add quick link',
+                style: TextStyle(fontWeight: FontWeight.w700, color: Colors.white),
+              ),
             ),
           ]),
         ),
@@ -7112,7 +7358,7 @@ class PomodoroEngine extends ChangeNotifier {
       store.clearPomoSound(); // the file was deleted: fall back to the default sound
       custom = null;
     }
-    if (soundOn) HapticFeedback.heavyImpact();
+    if (soundOn) completionHaptic();
     final title = wasFocus ? 'Focus session complete' : 'Break over';
     final body = _nextText(wasFocus);
     if (notifyOn) notifier.pomoNow(title, body, soundOn && custom == null);
@@ -7367,7 +7613,7 @@ class _GradientButtonState extends State<GradientButton> {
       onTapUp: (_) => setState(() => _down = false),
       onTapCancel: () => setState(() => _down = false),
       onTap: () {
-        HapticFeedback.selectionClick();
+        lightHaptic();
         widget.onTap();
       },
       child: AnimatedScale(
@@ -8364,7 +8610,7 @@ class _FabButtonState extends State<FabButton> {
       onTapUp: (_) => setState(() => _down = false),
       onTapCancel: () => setState(() => _down = false),
       onTap: () {
-        HapticFeedback.selectionClick();
+        selectionHaptic();
         widget.onTap();
       },
       child: AnimatedScale(
@@ -8754,7 +9000,7 @@ class HabitViewSelector extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(11),
             onTap: () {
-              if (!selected) HapticFeedback.selectionClick();
+              if (!selected) selectionHaptic();
               tap();
             },
             child: AnimatedContainer(
