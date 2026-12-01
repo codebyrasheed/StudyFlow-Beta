@@ -1918,8 +1918,45 @@ class _SettingsPageState extends State<SettingsPage> {
       );
 }
 
-class AboutPage extends StatelessWidget {
+class AboutPage extends StatefulWidget {
   const AboutPage({super.key});
+
+  @override
+  State<AboutPage> createState() => _AboutPageState();
+}
+
+class _AboutPageState extends State<AboutPage>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _entrance;
+
+  @override
+  void initState() {
+    super.initState();
+    _entrance = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !MediaQuery.disableAnimationsOf(context)) {
+        _entrance.forward();
+      } else if (mounted) {
+        _entrance.value = 1;
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _entrance.dispose();
+    super.dispose();
+  }
+
+  Widget _arrive(double index, Widget child) => _AboutEntrance(
+        controller: _entrance,
+        begin: index * 0.1,
+        end: (index * 0.1 + 0.42).clamp(0.0, 1.0),
+        child: child,
+      );
 
   Future<void> _openLink(BuildContext context, Uri uri) async {
     var opened = false;
@@ -1940,74 +1977,105 @@ class AboutPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final on = onSurf(context);
     final muted = on.withValues(alpha: 0.72);
+    final mono = const TextStyle(fontFamily: 'JetBrainsMono');
+    final sans = const TextStyle(fontFamily: 'Montserrat');
     final heading = TextStyle(
-        color: on, fontSize: 18, fontWeight: FontWeight.w700);
-    final body = TextStyle(color: muted, fontSize: 14, height: 1.55);
+        fontFamily: 'JetBrainsMono',
+        color: on,
+        fontSize: 18,
+        fontWeight: FontWeight.w700);
+    final body = TextStyle(
+        fontFamily: 'Montserrat', color: muted, fontSize: 14, height: 1.55);
     return screenFrame(
       context,
       Column(children: [
-        const SubHeader(title: 'About', subtitle: 'The story behind StudyFlow'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
+          child: SizedBox(
+            height: 48,
+            child: Stack(alignment: Alignment.center, children: [
+              _arrive(0, Text('About', style: mono.copyWith(color: on, fontSize: 22, fontWeight: FontWeight.w700))),
+              Align(alignment: Alignment.centerLeft, child: GlassIconBtn(Icons.arrow_back_ios_new_rounded, () => Navigator.of(context).pop())),
+            ]),
+          ),
+        ),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
             children: [
-              Glass(
+              _arrive(1, Glass(
                 radius: 22,
                 padding: const EdgeInsets.all(20),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     Image.asset('assets/studyflow_icon.png', width: 42, height: 42),
                     const SizedBox(width: 12),
-                    Expanded(child: Text('About StudyFlow', style: heading)),
+                    Expanded(child: Text('StudyFlow', style: heading)),
                   ]),
                   const SizedBox(height: 14),
-                  Text('StudyFlow is an all-in-one student productivity application designed to simplify academic life. It brings together assignment and exam management, attendance tracking, habit tracking, calendar planning, productivity tools and an offline PDF reader in one organized workspace.\n\nBuilt with a focus on simplicity, productivity and a seamless user experience, StudyFlow helps students stay organized and take control of their academic routines.', style: body),
+                  Text('StudyFlow is an all-in-one student productivity application designed to simplify academic life. Manage assignments, exams, attendance, habits and daily schedules while enjoying a seamless offline PDF reading experience.', style: body),
                 ]),
-              ),
+              )),
               const SizedBox(height: 16),
-              Glass(
+              _arrive(2, Glass(
                 radius: 22,
                 padding: const EdgeInsets.all(20),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('About the Developer', style: heading),
-                  const SizedBox(height: 16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
                   Center(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
-                      child: Container(
-                        width: 112,
-                        height: 112,
-                        decoration: BoxDecoration(
-                          color: kAccent.withValues(alpha: 0.12),
-                          border: Border.all(color: on.withValues(alpha: 0.18)),
-                          borderRadius: BorderRadius.circular(22),
-                        ),
+                    child: _arrive(3, Container(
+                      width: 112,
+                      height: 112,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: kAccent.withValues(alpha: 0.12),
+                        border: Border.all(color: on.withValues(alpha: 0.25), width: 2),
+                      ),
+                      child: ClipOval(
                         child: Image.asset(
                           'assets/images/developer_profile.png',
                           fit: BoxFit.cover,
-                          errorBuilder: (context, error, stack) => Icon(
-                              Icons.person_rounded,
-                              size: 54,
-                              color: on.withValues(alpha: 0.45)),
+                          errorBuilder: (context, error, stack) => Icon(Icons.person_rounded, size: 54, color: on.withValues(alpha: 0.45)),
                         ),
                       ),
-                    ),
+                    )),
                   ),
                   const SizedBox(height: 14),
-                  Center(child: Text('Md Rasheed', style: heading)),
-                  const SizedBox(height: 3),
-                  Center(child: Text('Independent Developer | Computer Science Student', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 13))),
-                  const SizedBox(height: 14),
-                  Text("I'm Md Rasheed, the developer behind StudyFlow and a Computer Science student passionate about software development, UI/UX design and building practical applications.\n\nStudyFlow is an independent project created to make student life more organized and productive. I enjoy turning ideas into functional applications with thoughtful design and meaningful features.", style: body),
-                  const SizedBox(height: 18),
-                  Divider(color: on.withValues(alpha: 0.12), height: 1),
-                  const SizedBox(height: 6),
-                  _AboutContactRow(icon: Icons.email_outlined, title: 'Email', subtitle: 'codewithrasheed@gmail.com', onTap: () => _openLink(context, Uri(scheme: 'mailto', path: 'codewithrasheed@gmail.com'))),
-                  _AboutContactRow(icon: Icons.code_rounded, title: 'GitHub', subtitle: 'github.com/codebyrasheed', onTap: () => _openLink(context, Uri.parse('https://www.github.com/codebyrasheed/'))),
+                  _arrive(4, Column(children: [
+                    Text('Md Rasheed', style: heading),
+                    const SizedBox(height: 4),
+                    Text('Creator & Lead Developer', textAlign: TextAlign.center, style: sans.copyWith(color: muted, fontSize: 13.5)),
+                    const SizedBox(height: 12),
+                    Text("I'm the creator and lead developer of StudyFlow, passionate about building practical applications with thoughtful design and meaningful functionality.", textAlign: TextAlign.center, style: body),
+                  ])),
                 ]),
-              ),
+              )),
+              const SizedBox(height: 16),
+              _arrive(5, Glass(
+                radius: 22,
+                padding: const EdgeInsets.all(12),
+                child: LayoutBuilder(builder: (context, constraints) {
+                  final stacked = constraints.maxWidth < 390;
+                  final email = _AboutContactButton(
+                    icon: Icons.mail_outline_rounded,
+                    title: 'Email',
+                    detail: 'codewithrasheed@gmail.com',
+                    onTap: () => _openLink(context, Uri(scheme: 'mailto', path: 'codewithrasheed@gmail.com')),
+                  );
+                  final github = _AboutContactButton(
+                    icon: Icons.code_rounded,
+                    title: 'GitHub',
+                    detail: 'github.com/codebyrasheed',
+                    onTap: () => _openLink(context, Uri.parse('https://www.github.com/codebyrasheed/')),
+                  );
+                  final emailEntrance = _arrive(6, email);
+                  final githubEntrance = _arrive(6.4, github);
+                  return stacked
+                      ? Column(children: [emailEntrance, const SizedBox(height: 10), githubEntrance])
+                      : Row(children: [Expanded(child: emailEntrance), const SizedBox(width: 10), Expanded(child: githubEntrance)]);
+                }),
+              )),
               const SizedBox(height: 20),
-              Center(child: Text('Made with ♥️ and ☕ in India 🇮🇳', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12.5))),
+              _arrive(7, Center(child: Text('Made with ♥️ and ☕ in India 🇮🇳', textAlign: TextAlign.center, style: sans.copyWith(color: muted, fontSize: 12.5)))),
             ],
           ),
         ),
@@ -2016,21 +2084,69 @@ class AboutPage extends StatelessWidget {
   }
 }
 
-class _AboutContactRow extends StatelessWidget {
-  final IconData icon;
-  final String title, subtitle;
-  final VoidCallback onTap;
-  const _AboutContactRow({required this.icon, required this.title, required this.subtitle, required this.onTap});
+class _AboutEntrance extends StatelessWidget {
+  final AnimationController controller;
+  final double begin, end;
+  final Widget child;
+  const _AboutEntrance({required this.controller, required this.begin, required this.end, required this.child});
 
   @override
-  Widget build(BuildContext context) => ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: Icon(icon, color: kAccent),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: const Icon(Icons.open_in_new_rounded, size: 17),
-        onTap: onTap,
-      );
+  Widget build(BuildContext context) {
+    final animation = CurvedAnimation(parent: controller, curve: Interval(begin, end, curve: Curves.easeOutCubic));
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) => Opacity(
+        opacity: animation.value,
+        child: Transform.translate(offset: Offset(0, 10 * (1 - animation.value)), child: child),
+      ),
+    );
+  }
+}
+
+class _AboutContactButton extends StatefulWidget {
+  final IconData icon;
+  final String title, detail;
+  final VoidCallback onTap;
+  const _AboutContactButton({required this.icon, required this.title, required this.detail, required this.onTap});
+
+  @override
+  State<_AboutContactButton> createState() => _AboutContactButtonState();
+}
+
+class _AboutContactButtonState extends State<_AboutContactButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    final child = Material(
+      color: on.withValues(alpha: isDark(context) ? 0.07 : 0.06),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: widget.onTap,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapCancel: () => setState(() => _pressed = false),
+        onTapUp: (_) => setState(() => _pressed = false),
+        child: SizedBox(
+          height: 78,
+          child: Row(children: [
+            const SizedBox(width: 13),
+            Icon(widget.icon, size: 23, color: kAccent),
+            const SizedBox(width: 11),
+            Expanded(child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(widget.title, style: TextStyle(fontFamily: 'Montserrat', color: on, fontSize: 13, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 3),
+              Text(widget.detail, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Montserrat', color: on.withValues(alpha: 0.65), fontSize: 10.5)),
+            ])),
+            const SizedBox(width: 10),
+          ]),
+        ),
+      ),
+    );
+    return AnimatedScale(scale: _pressed ? 0.975 : 1, duration: const Duration(milliseconds: 120), curve: Curves.easeOut, child: child);
+  }
 }
 
 class _SettingsGroup extends StatelessWidget {
