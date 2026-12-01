@@ -1904,8 +1904,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           contentPadding: EdgeInsets.zero,
                           leading: const Icon(Icons.info_outline_rounded,
                               color: kAccent),
-                          title: const Text('About'),
-                          subtitle: const Text('StudyFlow and its developer'),
+                          title: const Text('StudyFlow and its developer'),
                           trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: () => openScreen(context, const AboutPage()),
                         ),
@@ -4249,19 +4248,29 @@ class _CalendarPageState extends State<CalendarPage> {
       {bool selected = false, bool today = false}) {
     final on = onSurf(context);
     final kind = calendarDayKind(day, store.assignments);
-    final background = switch (kind) {
-      CalendarDayKind.assignment => const Color(0xFF55A9E8),
-      CalendarDayKind.exam => const Color(0xFFE8797E),
-      CalendarDayKind.combined => const Color(0xFFE9AD50),
-      CalendarDayKind.none =>
-        on.withValues(alpha: isDark(context) ? 0.07 : 0.06),
+    final gradient = switch (kind) {
+      CalendarDayKind.assignment => const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF2E6FA8), Color(0xFF357BB8)],
+        ),
+      CalendarDayKind.exam => const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFB8424E), Color(0xFFC14B58)],
+        ),
+      CalendarDayKind.combined => const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFD4A437), Color(0xFFE0B54D)],
+        ),
+      CalendarDayKind.none => null,
     };
-    final foreground = selected
-        ? Colors.white
-        : switch (kind) {
-            CalendarDayKind.none => on,
-            _ => const Color(0xFF241B31),
-          };
+    final foreground = switch (kind) {
+      CalendarDayKind.assignment || CalendarDayKind.exam => Colors.white,
+      CalendarDayKind.combined => const Color(0xFF30220A),
+      CalendarDayKind.none => selected ? Colors.white : on,
+    };
     final borderColor = selected
         ? kAccent
         : today
@@ -4273,7 +4282,12 @@ class _CalendarPageState extends State<CalendarPage> {
       height: 36,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: selected ? const Color(0xFF7652C9) : background,
+        color: kind == CalendarDayKind.none
+            ? selected
+                ? kAccent
+                : on.withValues(alpha: isDark(context) ? 0.07 : 0.06)
+            : null,
+        gradient: gradient,
         borderRadius: BorderRadius.circular(11),
         border: Border.all(
           color: borderColor,
@@ -4388,20 +4402,16 @@ class _CalendarPageState extends State<CalendarPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 14, 20, 0),
               child: Wrap(spacing: 18, children: [
-                legend('Assignment', const Color(0xFF55A9E8),
+                legend('Assignment', const Color(0xFF357BB8),
                     const Color(0xFF241B31)),
-                legend('Exam', const Color(0xFFE8797E),
+                legend('Exam', const Color(0xFFC14B58),
                     const Color(0xFF241B31)),
-                legend('Assignment + Exam', const Color(0xFFE9AD50),
+                legend('Assignment + Exam', const Color(0xFFD4A437),
                     const Color(0xFF241B31)),
               ]),
             ),
             const SizedBox(height: 6),
-            SectionTitle(
-              DateFormat('EEEE, d MMM').format(selected),
-              trailing: GlassIconBtn(Icons.add_rounded,
-                  () => showAssignmentSheet(c, date: selected)),
-            ),
+            SectionTitle(DateFormat('EEEE, d MMM').format(selected)),
             if (dayAssign.isEmpty)
               const EmptyCard(
                   Icons.event_note_rounded, 'Nothing scheduled for this day.'),
