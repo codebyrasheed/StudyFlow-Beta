@@ -3970,23 +3970,21 @@ class _AssignmentsPageState extends State<AssignmentsPage> {
 }
 
 // ───────────────────────── calendar ─────────────────────────
-enum CalendarDayKind { none, assignment, exam, overload }
+enum CalendarDayKind { none, assignment, exam, combined }
 
 CalendarDayKind calendarDayKind(
     DateTime day, Iterable<Assignment> assignments) {
-  Assignment? singleActive;
-  var activeCount = 0;
+  var hasAssignment = false;
+  var hasExam = false;
   for (final assignment in assignments) {
     if (assignment.done || !sameDay(assignment.date, day)) continue;
-    if (assignment.type != 'Assignment' && assignment.type != 'Exam') continue;
-    activeCount++;
-    if (activeCount > 1) return CalendarDayKind.overload;
-    singleActive = assignment;
+    if (assignment.type == 'Assignment') hasAssignment = true;
+    if (assignment.type == 'Exam') hasExam = true;
   }
-  if (singleActive == null) return CalendarDayKind.none;
-  return singleActive.type == 'Exam'
-      ? CalendarDayKind.exam
-      : CalendarDayKind.assignment;
+  if (hasAssignment && hasExam) return CalendarDayKind.combined;
+  if (hasExam) return CalendarDayKind.exam;
+  if (hasAssignment) return CalendarDayKind.assignment;
+  return CalendarDayKind.none;
 }
 
 class CalendarPage extends StatefulWidget {
@@ -4004,18 +4002,18 @@ class _CalendarPageState extends State<CalendarPage> {
     final on = onSurf(context);
     final kind = calendarDayKind(day, store.assignments);
     final background = switch (kind) {
-      CalendarDayKind.assignment => const Color(0xFF2196F3),
-      CalendarDayKind.exam => const Color(0xFFF44336),
-      CalendarDayKind.overload => const Color(0xFFFF9800),
+      CalendarDayKind.assignment => const Color(0xFF55A9E8),
+      CalendarDayKind.exam => const Color(0xFFE8797E),
+      CalendarDayKind.combined => const Color(0xFFE9AD50),
       CalendarDayKind.none =>
         on.withValues(alpha: isDark(context) ? 0.07 : 0.06),
     };
-    final foreground = switch (kind) {
-      CalendarDayKind.assignment => Colors.white,
-      CalendarDayKind.exam => Colors.white,
-      CalendarDayKind.overload => const Color(0xFF212121),
-      CalendarDayKind.none => on,
-    };
+    final foreground = selected
+        ? Colors.white
+        : switch (kind) {
+            CalendarDayKind.none => on,
+            _ => const Color(0xFF241B31),
+          };
     final borderColor = selected
         ? kAccent
         : today
@@ -4027,7 +4025,7 @@ class _CalendarPageState extends State<CalendarPage> {
       height: 36,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: background,
+        color: selected ? const Color(0xFF7652C9) : background,
         borderRadius: BorderRadius.circular(11),
         border: Border.all(
           color: borderColor,
@@ -4042,8 +4040,9 @@ class _CalendarPageState extends State<CalendarPage> {
           style: TextStyle(
               color: foreground,
               fontSize: 13,
-              fontWeight:
-                  selected || today ? FontWeight.w800 : FontWeight.w600)),
+              fontWeight: selected || kind != CalendarDayKind.none
+                  ? FontWeight.w800
+                  : FontWeight.w400)),
     );
   }
 
@@ -4141,10 +4140,12 @@ class _CalendarPageState extends State<CalendarPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 14, 20, 0),
               child: Wrap(spacing: 18, children: [
-                legend('Assignment', const Color(0xFF2196F3), Colors.white),
-                legend('Exam', const Color(0xFFF44336), Colors.white),
-                legend('Overload', const Color(0xFFFF9800),
-                    const Color(0xFF212121)),
+                legend('Assignment', const Color(0xFF55A9E8),
+                    const Color(0xFF241B31)),
+                legend('Exam', const Color(0xFFE8797E),
+                    const Color(0xFF241B31)),
+                legend('Assignment + Exam', const Color(0xFFE9AD50),
+                    const Color(0xFF241B31)),
               ]),
             ),
             const SizedBox(height: 6),
