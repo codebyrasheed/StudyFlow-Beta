@@ -1896,11 +1896,140 @@ class _SettingsPageState extends State<SettingsPage> {
                           onChanged: (_) => store.toggleSwipe(),
                         ),
                       ),
+                      const SizedBox(height: 14),
+                      _SettingsGroup(
+                        title: 'About',
+                        icon: Icons.info_outline_rounded,
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.info_outline_rounded,
+                              color: kAccent),
+                          title: const Text('About'),
+                          subtitle: const Text('StudyFlow and its developer'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => openScreen(context, const AboutPage()),
+                        ),
+                      ),
                     ]),
               ),
             ]),
           );
         },
+      );
+}
+
+class AboutPage extends StatelessWidget {
+  const AboutPage({super.key});
+
+  Future<void> _openLink(BuildContext context, Uri uri) async {
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+            content: Text("Couldn't open this link. Please try again.")));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    final muted = on.withValues(alpha: 0.72);
+    final heading = TextStyle(
+        color: on, fontSize: 18, fontWeight: FontWeight.w700);
+    final body = TextStyle(color: muted, fontSize: 14, height: 1.55);
+    return screenFrame(
+      context,
+      Column(children: [
+        const SubHeader(title: 'About', subtitle: 'The story behind StudyFlow'),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+            children: [
+              Glass(
+                radius: 22,
+                padding: const EdgeInsets.all(20),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Image.asset('assets/studyflow_icon.png', width: 42, height: 42),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text('About StudyFlow', style: heading)),
+                  ]),
+                  const SizedBox(height: 14),
+                  Text('StudyFlow is an all-in-one student productivity application designed to simplify academic life. It brings together assignment and exam management, attendance tracking, habit tracking, calendar planning, productivity tools and an offline PDF reader in one organized workspace.\n\nBuilt with a focus on simplicity, productivity and a seamless user experience, StudyFlow helps students stay organized and take control of their academic routines.', style: body),
+                ]),
+              ),
+              const SizedBox(height: 16),
+              Glass(
+                radius: 22,
+                padding: const EdgeInsets.all(20),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('About the Developer', style: heading),
+                  const SizedBox(height: 16),
+                  Center(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(22),
+                      child: Container(
+                        width: 112,
+                        height: 112,
+                        decoration: BoxDecoration(
+                          color: kAccent.withValues(alpha: 0.12),
+                          border: Border.all(color: on.withValues(alpha: 0.18)),
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                        child: Image.asset(
+                          'assets/images/developer_profile.png',
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stack) => Icon(
+                              Icons.person_rounded,
+                              size: 54,
+                              color: on.withValues(alpha: 0.45)),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Center(child: Text('Md Rasheed', style: heading)),
+                  const SizedBox(height: 3),
+                  Center(child: Text('Independent Developer | Computer Science Student', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 13))),
+                  const SizedBox(height: 14),
+                  Text("I'm Md Rasheed, the developer behind StudyFlow and a Computer Science student passionate about software development, UI/UX design and building practical applications.\n\nStudyFlow is an independent project created to make student life more organized and productive. I enjoy turning ideas into functional applications with thoughtful design and meaningful features.", style: body),
+                  const SizedBox(height: 18),
+                  Divider(color: on.withValues(alpha: 0.12), height: 1),
+                  const SizedBox(height: 6),
+                  _AboutContactRow(icon: Icons.email_outlined, title: 'Email', subtitle: 'codewithrasheed@gmail.com', onTap: () => _openLink(context, Uri(scheme: 'mailto', path: 'codewithrasheed@gmail.com'))),
+                  _AboutContactRow(icon: Icons.code_rounded, title: 'GitHub', subtitle: 'github.com/codebyrasheed', onTap: () => _openLink(context, Uri.parse('https://www.github.com/codebyrasheed/'))),
+                ]),
+              ),
+              const SizedBox(height: 20),
+              Center(child: Text('Made with ♥️ and ☕ in India 🇮🇳', textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12.5))),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _AboutContactRow extends StatelessWidget {
+  final IconData icon;
+  final String title, subtitle;
+  final VoidCallback onTap;
+  const _AboutContactRow({required this.icon, required this.title, required this.subtitle, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(icon, color: kAccent),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: const Icon(Icons.open_in_new_rounded, size: 17),
+        onTap: onTap,
       );
 }
 
