@@ -2008,9 +2008,12 @@ class _AboutPageState extends State<AboutPage>
                 padding: const EdgeInsets.all(20),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
-                    Image.asset('assets/studyflow_icon.png', width: 42, height: 42),
+                    Expanded(
+                      child: Text('StudyFlow',
+                          textAlign: TextAlign.left, style: heading),
+                    ),
                     const SizedBox(width: 12),
-                    Expanded(child: Text('StudyFlow', style: heading)),
+                    Image.asset('assets/studyflow_icon.png', width: 42, height: 42),
                   ]),
                   const SizedBox(height: 14),
                   Text('StudyFlow is an all-in-one student productivity application designed to simplify academic life. Manage assignments, exams, attendance, habits and daily schedules while enjoying a seamless offline PDF reading experience.', style: body),
