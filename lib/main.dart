@@ -420,6 +420,10 @@ class Store extends ChangeNotifier {
   bool hapticFeedbackEnabled = true;
   bool swipeActions = true;
   bool compactHabitView = false;
+  String profileDisplayName = 'Student';
+  String? profileImagePath;
+  String profileDateOfBirth = '';
+  String profileEmail = '';
   List<LibDoc> pdfs = [];
   int pdfScanAt = 0;
   String pdfSort = 'modNew';
@@ -553,8 +557,53 @@ class Store extends ChangeNotifier {
           classSchedules = [];
         }
       }
+      final savedProfile = _p!.getString('userProfile');
+      if (savedProfile != null) {
+        try {
+          final profile = Map<String, dynamic>.from(
+              jsonDecode(savedProfile) as Map);
+          final savedName = profile['name'];
+          if (savedName is String && savedName.trim().isNotEmpty) {
+            profileDisplayName = savedName.trim();
+          }
+          final savedImage = profile['image'];
+          profileImagePath = savedImage is String && savedImage.isNotEmpty
+              ? savedImage
+              : null;
+          profileDateOfBirth = profile['dob'] is String ? profile['dob'] : '';
+          profileEmail = profile['email'] is String ? profile['email'] : '';
+        } catch (_) {
+          // A malformed profile must not prevent the rest of StudyFlow loading.
+        }
+      }
       rollPomoDay();
     } catch (_) {}
+  }
+
+  Future<bool> saveProfile({
+    required String displayName,
+    required String? imagePath,
+    required String dateOfBirth,
+    required String email,
+  }) async {
+    final encoded = jsonEncode({
+      'name': displayName,
+      'image': imagePath,
+      'dob': dateOfBirth,
+      'email': email,
+    });
+    try {
+      final saved = await _p?.setString('userProfile', encoded) ?? false;
+      if (!saved) return false;
+      profileDisplayName = displayName;
+      profileImagePath = imagePath;
+      profileDateOfBirth = dateOfBirth;
+      profileEmail = email;
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   void _save() {
@@ -1523,16 +1572,68 @@ class StatCard extends StatelessWidget {
       );
 }
 
-class DashboardPage extends StatelessWidget {
+class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
+
+  @override
+  State<DashboardPage> createState() => _DashboardPageState();
+}
+
+class _DashboardPageState extends State<DashboardPage>
+    with WidgetsBindingObserver {
+  DateTime _now = DateTime.now();
+  Timer? _clockTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleClockRefresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _clockTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshClock();
+  }
+
+  void _scheduleClockRefresh() {
+    _clockTimer?.cancel();
+    final now = DateTime.now();
+    final boundaries = [0, 5, 12, 17, 21]
+        .map((hour) => DateTime(now.year, now.month, now.day, hour))
+        .where((time) => time.isAfter(now))
+        .toList();
+    final next = boundaries.isNotEmpty
+        ? boundaries.first
+        : DateTime(now.year, now.month, now.day + 1);
+    _clockTimer = Timer(
+      next.difference(now) + const Duration(milliseconds: 50),
+      _refreshClock,
+    );
+  }
+
+  void _refreshClock() {
+    if (!mounted) return;
+    setState(() => _now = DateTime.now());
+    _scheduleClockRefresh();
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: store,
       builder: (c, _) {
-        final today = DateTime.now();
+        final today = _now;
         final up = store.upcoming;
         final exams = up.where((a) => a.type == 'Exam').length;
+        final assignments = up.length - exams;
         return RevealList(
           page: 'dash',
           padding: const EdgeInsets.only(bottom: 130),
@@ -1549,38 +1650,27 @@ class DashboardPage extends StatelessWidget {
                 () => openScreen(c, const SettingsPage()),
               ),
             ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 20),
-              child: HabitsTodayCard(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              child: _DashboardProfileCard(
+                now: today,
+                onTap: () => openScreen(c, const MyProfilePage()),
+              ),
             ),
-            const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(children: [
-                Expanded(
-                  child: StatCard(
-                    '$exams',
-                    'Upcoming exams',
-                    kExam,
-                    onTap: () {
-                      assignmentsFilter.value = 'Exam';
-                      navIndex.value = 1;
-                    },
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: StatCard(
-                    '${up.length - exams}',
-                    'Assignments due',
-                    kAssign,
-                    onTap: () {
-                      assignmentsFilter.value = 'Assignment';
-                      navIndex.value = 1;
-                    },
-                  ),
-                ),
-              ]),
+              child: HabitsTodayCard(
+                examCount: exams,
+                assignmentCount: assignments,
+                onExamsTap: () {
+                  assignmentsFilter.value = 'Exam';
+                  navIndex.value = 1;
+                },
+                onAssignmentsTap: () {
+                  assignmentsFilter.value = 'Assignment';
+                  navIndex.value = 1;
+                },
+              ),
             ),
             const SizedBox(height: 14),
             const Padding(
@@ -1594,6 +1684,100 @@ class DashboardPage extends StatelessWidget {
   }
 }
 
+class _DashboardProfileCard extends StatelessWidget {
+  final DateTime now;
+  final VoidCallback onTap;
+  const _DashboardProfileCard({required this.now, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    final hour = now.hour;
+    final greeting = hour < 12
+        ? 'Good morning'
+        : hour < 17
+        ? 'Good afternoon'
+        : hour < 21
+        ? 'Good evening'
+        : 'Good night';
+    final imagePath = store.profileImagePath;
+    return Glass(
+      radius: 22,
+      padding: const EdgeInsets.all(14),
+      onTap: onTap,
+      child: Row(
+        children: [
+          ClipOval(
+            child: Container(
+              width: 72,
+              height: 72,
+              color: kAccent.withValues(alpha: 0.22),
+              child: imagePath != null && File(imagePath).existsSync()
+                  ? Image.file(
+                      File(imagePath),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Icon(
+                        Icons.person_rounded,
+                        size: 38,
+                        color: on.withValues(alpha: 0.75),
+                      ),
+                    )
+                  : Icon(
+                      Icons.person_rounded,
+                      size: 38,
+                      color: on.withValues(alpha: 0.75),
+                    ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Container(width: 1, height: 60, color: on.withValues(alpha: 0.2)),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$greeting, 👋',
+                  style: TextStyle(
+                    color: on.withValues(alpha: 0.7),
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  store.profileDisplayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: on,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Ready to make today productive?',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: on.withValues(alpha: 0.7),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(
+            Icons.chevron_right_rounded,
+            color: on.withValues(alpha: 0.75),
+            size: 24,
+          ),
+        ],
+      ),
+    );
+  }
+}
 Color classPriorityColor(ClassPriority priority) => switch (priority) {
       ClassPriority.high => const Color(0xFFEF4444),
       ClassPriority.medium => const Color(0xFFEAB308),
@@ -1838,6 +2022,21 @@ class _SettingsPageState extends State<SettingsPage> {
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
                     children: [
                       _SettingsGroup(
+                        title: 'My Profile',
+                        icon: Icons.person_outline_rounded,
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.person_outline_rounded,
+                              color: kAccent),
+                          title: const Text('My Profile'),
+                          subtitle: const Text('Manage your name, photo and details'),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () =>
+                              openScreen(context, const MyProfilePage()),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      _SettingsGroup(
                         title: 'Appearance',
                         icon: Icons.palette_outlined,
                         child: Column(
@@ -1917,6 +2116,523 @@ class _SettingsPageState extends State<SettingsPage> {
       );
 }
 
+class MyProfilePage extends StatefulWidget {
+  const MyProfilePage({super.key});
+
+  @override
+  State<MyProfilePage> createState() => _MyProfilePageState();
+}
+
+class _MyProfilePageState extends State<MyProfilePage> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _emailController;
+  String _dateOfBirth = '';
+  Uint8List? _pendingImage;
+  String _pendingExtension = 'jpg';
+  bool _removeImage = false;
+  bool _saving = false;
+  bool _allowPop = false;
+
+  bool get _hasChanges =>
+      _nameController.text.trim() != store.profileDisplayName ||
+      _emailController.text.trim() != store.profileEmail ||
+      _dateOfBirth != store.profileDateOfBirth ||
+      _pendingImage != null ||
+      _removeImage;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: store.profileDisplayName);
+    _emailController = TextEditingController(text: store.profileEmail);
+    _dateOfBirth = store.profileDateOfBirth;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  DateTime? _dateFromKey(String value) {
+    final parts = value.split('-');
+    if (parts.length != 3) return null;
+    final year = int.tryParse(parts[0]);
+    final month = int.tryParse(parts[1]);
+    final day = int.tryParse(parts[2]);
+    if (year == null || month == null || day == null) return null;
+    try {
+      final date = DateTime(year, month, day);
+      if (date.year != year || date.month != month || date.day != day) {
+        return null;
+      }
+      return date;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _dateKey(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
+
+  void _message(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _pickImage() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        allowMultiple: false,
+        withData: true,
+      );
+      if (!mounted || result == null || result.files.isEmpty) return;
+      final file = result.files.single;
+      final dot = file.name.lastIndexOf('.');
+      final extension = dot < 0
+          ? ''
+          : file.name.substring(dot + 1).toLowerCase();
+      const supported = {'jpg', 'jpeg', 'png', 'webp', 'bmp'};
+      final bytes = file.bytes;
+      if (!supported.contains(extension) || bytes == null || bytes.isEmpty) {
+        _message('Choose a JPG, PNG, WEBP or BMP image.');
+        return;
+      }
+      if (bytes.length > 8 * 1024 * 1024) {
+        _message('Choose an image smaller than 8 MB.');
+        return;
+      }
+      final codec = await instantiateImageCodec(bytes);
+      codec.dispose();
+      if (!mounted) return;
+      setState(() {
+        _pendingImage = bytes;
+        _pendingExtension = extension == 'jpeg' ? 'jpg' : extension;
+        _removeImage = false;
+      });
+    } catch (_) {
+      if (mounted) _message("Couldn't read that image. Choose another file.");
+    }
+  }
+
+  Future<Directory> _profileImageDirectory() async {
+    final support = await getApplicationSupportDirectory();
+    final directory = Directory('${support.path}/studyflow_profile_images');
+    await directory.create(recursive: true);
+    return directory;
+  }
+
+  Future<void> _deleteManagedImage(String? path, Directory directory) async {
+    if (path == null || path.isEmpty) return;
+    final file = File(path).absolute;
+    final directoryUri = directory.absolute.uri;
+    final fileUri = file.uri;
+    final filename = fileUri.pathSegments.isEmpty
+        ? ''
+        : fileUri.pathSegments.last;
+    if (!fileUri.path.startsWith(directoryUri.path) ||
+        !filename.startsWith('profile_')) {
+      return;
+    }
+    try {
+      if (await file.exists()) await file.delete();
+    } catch (_) {
+      // A stale image should not block profile saving or removal.
+    }
+  }
+
+  Future<void> _saveProfile() async {
+    if (!_formKey.currentState!.validate()) return;
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final dob = _dateFromKey(_dateOfBirth);
+    if (_dateOfBirth.isNotEmpty &&
+        (dob == null || dob.isAfter(dateOnly(DateTime.now())))) {
+      _message('Choose a valid date of birth that is not in the future.');
+      return;
+    }
+    final oldImagePath = store.profileImagePath;
+    var imagePath = _removeImage ? null : store.profileImagePath;
+    String? newImagePath;
+    Directory? imageDirectory;
+    setState(() => _saving = true);
+    try {
+      if (_pendingImage != null) {
+        imageDirectory = await _profileImageDirectory();
+        newImagePath =
+            '${imageDirectory.path}/profile_${DateTime.now().microsecondsSinceEpoch}.$_pendingExtension';
+        await File(newImagePath).writeAsBytes(_pendingImage!, flush: true);
+        imagePath = newImagePath;
+      }
+      final saved = await store.saveProfile(
+        displayName: name,
+        imagePath: imagePath,
+        dateOfBirth: _dateOfBirth,
+        email: email,
+      );
+      if (!saved) {
+        if (imageDirectory != null) {
+          await _deleteManagedImage(newImagePath, imageDirectory);
+        }
+        if (mounted) _message("Couldn't save your profile. Please try again.");
+        return;
+      }
+      if (oldImagePath != imagePath) {
+        final directory = imageDirectory ?? await _profileImageDirectory();
+        await _deleteManagedImage(oldImagePath, directory);
+      }
+      if (!mounted) return;
+      setState(() {
+        _pendingImage = null;
+        _removeImage = false;
+      });
+      _message('Profile saved.');
+    } catch (_) {
+      if (imageDirectory != null) {
+        await _deleteManagedImage(newImagePath, imageDirectory);
+      }
+      if (mounted) _message("Couldn't save your profile. Please try again.");
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _selectDate() async {
+    final today = dateOnly(DateTime.now());
+    final initial = _dateFromKey(_dateOfBirth);
+    final selected = await showDatePicker(
+      context: context,
+      initialDate:
+          initial != null &&
+              !initial.isBefore(DateTime(1900)) &&
+              !initial.isAfter(today)
+          ? initial
+          : today,
+      firstDate: DateTime(1900),
+      lastDate: today,
+    );
+    if (selected != null && mounted) {
+      setState(() => _dateOfBirth = _dateKey(selected));
+    }
+  }
+
+  Future<void> _handleBack() async {
+    if (_saving) return;
+    if (!_hasChanges) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Discard changes?'),
+        content: const Text('Your unsaved profile changes will be lost.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Keep editing'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    if (discard == true && mounted) {
+      setState(() => _allowPop = true);
+      Navigator.of(context).pop();
+    }
+  }
+
+  Widget _sectionTitle(BuildContext context, String title, IconData icon) =>
+      Row(
+        children: [
+          Icon(icon, size: 18, color: kAccent),
+          const SizedBox(width: 8),
+          Text(
+            title,
+            style: TextStyle(
+              fontFamily: 'JetBrainsMono',
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: onSurf(context),
+            ),
+          ),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onSurf(context);
+    final savedImagePath = store.profileImagePath;
+    final hasCustomImage = savedImagePath != null || _pendingImage != null;
+    final canShowSavedImage =
+        !_removeImage &&
+        savedImagePath != null &&
+        File(savedImagePath).existsSync();
+    final savedDob = _dateFromKey(_dateOfBirth);
+    return PopScope(
+      canPop: !_hasChanges || _allowPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _hasChanges) _handleBack();
+      },
+      child: screenFrame(
+        context,
+        Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
+              child: SizedBox(
+                height: 48,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Text(
+                      'My Profile',
+                      style: TextStyle(
+                        fontFamily: 'JetBrainsMono',
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        color: on,
+                      ),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: GlassIconBtn(
+                        Icons.arrow_back_ios_new_rounded,
+                        _handleBack,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: Form(
+                key: _formKey,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+                  children: [
+                    Glass(
+                      radius: 22,
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        children: [
+                          _sectionTitle(
+                            context,
+                            'Profile picture',
+                            Icons.account_circle_outlined,
+                          ),
+                          const SizedBox(height: 16),
+                          ClipOval(
+                            child: Container(
+                              width: 116,
+                              height: 116,
+                              color: kAccent.withValues(alpha: 0.18),
+                              child: _pendingImage != null
+                                  ? Image.memory(
+                                      _pendingImage!,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Icon(
+                                        Icons.person_rounded,
+                                        size: 58,
+                                        color: on.withValues(alpha: 0.7),
+                                      ),
+                                    )
+                                  : canShowSavedImage
+                                  ? Image.file(
+                                      File(savedImagePath),
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Icon(
+                                        Icons.person_rounded,
+                                        size: 58,
+                                        color: on.withValues(alpha: 0.7),
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.person_rounded,
+                                      size: 58,
+                                      color: on.withValues(alpha: 0.7),
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 8,
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: _saving ? null : _pickImage,
+                                icon: const Icon(Icons.photo_library_outlined),
+                                label: Text(
+                                  hasCustomImage && !_removeImage
+                                      ? 'Change photo'
+                                      : 'Choose photo',
+                                ),
+                              ),
+                              if (hasCustomImage && !_removeImage)
+                                TextButton.icon(
+                                  onPressed: _saving
+                                      ? null
+                                      : () => setState(() {
+                                          _pendingImage = null;
+                                          _removeImage = true;
+                                        }),
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                  ),
+                                  label: const Text('Remove'),
+                                ),
+                            ],
+                          ),
+                          Text(
+                            'Preview your photo here before saving.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: on.withValues(alpha: 0.6),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Glass(
+                      radius: 22,
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _sectionTitle(
+                            context,
+                            'Personal details',
+                            Icons.badge_outlined,
+                          ),
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            controller: _nameController,
+                            textCapitalization: TextCapitalization.words,
+                            decoration: deco(context, 'Display name'),
+                            maxLength: 40,
+                            validator: (value) {
+                              final name = value?.trim() ?? '';
+                              if (name.isEmpty) return 'Enter a display name.';
+                              if (name.length > 40)
+                                return 'Use 40 characters or fewer.';
+                              return null;
+                            },
+                            onChanged: (_) => setState(() {}),
+                          ),
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: _saving
+                                  ? null
+                                  : () => setState(
+                                      () => _nameController.text = 'Student',
+                                    ),
+                              icon: const Icon(Icons.restart_alt_rounded),
+                              label: const Text('Reset name'),
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Date of birth (optional)',
+                            style: TextStyle(
+                              fontFamily: 'JetBrainsMono',
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: on,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: _saving ? null : _selectDate,
+                                  icon: const Icon(
+                                    Icons.calendar_month_rounded,
+                                  ),
+                                  label: Text(
+                                    savedDob == null
+                                        ? 'Select date'
+                                        : DateFormat(
+                                            'd MMM yyyy',
+                                          ).format(savedDob),
+                                  ),
+                                ),
+                              ),
+                              if (_dateOfBirth.isNotEmpty) ...[
+                                const SizedBox(width: 8),
+                                IconButton(
+                                  tooltip: 'Clear date of birth',
+                                  onPressed: _saving
+                                      ? null
+                                      : () => setState(() => _dateOfBirth = ''),
+                                  icon: const Icon(Icons.close_rounded),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 18),
+                          TextFormField(
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            autofillHints: const [AutofillHints.email],
+                            decoration: deco(
+                              context,
+                              'Email address (optional)',
+                            ),
+                            validator: (value) {
+                              final email = value?.trim() ?? '';
+                              if (email.isEmpty) return null;
+                              if (!RegExp(
+                                r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                              ).hasMatch(email)) {
+                                return 'Enter a valid email address.';
+                              }
+                              return null;
+                            },
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      height: 52,
+                      child: FilledButton.icon(
+                        onPressed: _saving || !_hasChanges
+                            ? null
+                            : _saveProfile,
+                        icon: _saving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.save_rounded),
+                        label: Text(_saving ? 'Saving…' : 'Save profile'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 class AboutPage extends StatefulWidget {
   const AboutPage({super.key});
 
@@ -6938,7 +7654,90 @@ BoxDecoration squareDeco(HDay st, Color on) {
 }
 
 class HabitsTodayCard extends StatelessWidget {
-  const HabitsTodayCard({super.key});
+  final int examCount;
+  final int assignmentCount;
+  final VoidCallback onExamsTap;
+  final VoidCallback onAssignmentsTap;
+
+  const HabitsTodayCard({
+    super.key,
+    required this.examCount,
+    required this.assignmentCount,
+    required this.onExamsTap,
+    required this.onAssignmentsTap,
+  });
+
+  Widget _countTile({
+    required BuildContext context,
+    required String count,
+    required String label,
+    required IconData icon,
+    required Color accent,
+    required VoidCallback onTap,
+  }) {
+    final on = onSurf(context);
+    final radius = BorderRadius.circular(16);
+    return Material(
+      color: accent.withValues(alpha: isDark(context) ? 0.13 : 0.1),
+      borderRadius: radius,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: radius,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 70),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            border: Border.all(color: accent.withValues(alpha: 0.22)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.17),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, color: accent, size: 19),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      count,
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: 22,
+                        height: 1,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: on.withValues(alpha: 0.76),
+                        fontSize: 10.5,
+                        height: 1.1,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -6948,114 +7747,214 @@ class HabitsTodayCard extends StatelessWidget {
         final today = dateOnly(DateTime.now());
         final key = dayKey(today);
         final active = store.habits
-            .where((h) =>
-                h.isScheduledOn(today) ||
-                h.days.contains(key) ||
-                (h.progress[key] ?? 0) > 0)
+            .where(
+              (h) =>
+                  h.isScheduledOn(today) ||
+                  h.days.contains(key) ||
+                  (h.progress[key] ?? 0) > 0,
+            )
             .toList();
         final total = active.length;
-        var done = 0;
-        var sum = 0.0;
-        for (final h in active) {
-          if (h.days.contains(key)) {
-            done++;
-            sum += 1;
-          } else {
-            final cn = h.progress[key] ?? 0;
-            if (cn > 0)
-              sum += (cn / (h.target > 0 ? h.target : 1)).clamp(0.0, 1.0);
-          }
-        }
-        var pct = total == 0
-            ? (store.habits.isEmpty ? 0 : 100)
-            : (sum * 100 / total).round();
-        if (total > 0 && done < total && pct > 99) pct = 99;
-        String msg;
-        if (store.habits.isEmpty) {
-          msg = 'Add a habit to get started';
-        } else if (total == 0) {
-          msg = 'Rest day today';
-        } else if (pct == 100) {
-          msg = 'All habits completed!';
-        } else if (pct >= 75) {
-          msg = 'Almost there!';
-        } else if (pct >= 50) {
-          msg = 'On track';
-        } else if (pct > 0) {
-          msg = 'Great progress!';
-        } else {
-          msg = "Let's get started";
-        }
+        final done = active.where((h) => h.days.contains(key)).length;
+        final remaining = total - done;
+        final pct = total == 0 ? 0 : (done * 100 / total).round();
+        final statusMessage = total == 0
+            ? store.habits.isEmpty
+                  ? 'Add a habit to get started.'
+                  : 'No habits scheduled today.'
+            : done == total
+            ? 'All habits completed!'
+            : null;
+        final reduceMotion = MediaQuery.disableAnimationsOf(c);
         return Glass(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
           onTap: () => openScreen(c, const HabitTrackerPage()),
-          child: Row(children: [
-            SizedBox(
-              width: 96,
-              height: 96,
-              child: Stack(alignment: Alignment.center, children: [
-                TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: 0, end: pct / 100),
-                  duration: MediaQuery.disableAnimationsOf(c)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 520),
-                  curve: Curves.easeOutCubic,
-                  builder: (ctx, v, _) => CustomPaint(
-                    size: const Size.square(96),
-                    painter: RingPainter(
-                      v,
-                      phaseColors(PomoPhase.focus).$1,
-                      phaseColors(PomoPhase.focus).$2,
-                      on.withOpacity(0.1),
-                      stroke: 9,
-                      inset: 8,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Today\'s Habits Progress',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: on,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Build consistency, one habit at a time.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: on.withValues(alpha: 0.65),
+                ),
+              ),
+              const SizedBox(height: 12),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  return SizedBox(
+                    height: 33,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: Container(
+                              color: on.withValues(
+                                alpha: isDark(context) ? 0.14 : 0.11,
+                              ),
+                            ),
+                          ),
+                          TweenAnimationBuilder<double>(
+                            tween: Tween<double>(begin: 0, end: pct / 100),
+                            duration: reduceMotion
+                                ? Duration.zero
+                                : const Duration(milliseconds: 420),
+                            curve: Curves.easeOutCubic,
+                            builder: (context, progress, _) => Container(
+                              width: constraints.maxWidth * progress,
+                              height: 33,
+                              decoration: const BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Color(0xFF8153E8),
+                                    Color(0xFFB17AF5),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (pct > 0 && constraints.maxWidth * pct / 100 >= 48)
+                            Positioned.fill(
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: FractionallySizedBox(
+                                  widthFactor: pct / 100,
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(right: 12),
+                                      child: Text(
+                                        '$pct%',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            Center(
+                              child: Text(
+                                '$pct%',
+                                style: TextStyle(
+                                  color: on,
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
+                  );
+                },
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 12,
+                runSpacing: 6,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        total > 0 && done == total
+                            ? Icons.check_circle_rounded
+                            : Icons.check_circle_outline_rounded,
+                        color: kAccent,
+                        size: 17,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '$done of $total completed',
+                        style: TextStyle(
+                          color: on.withValues(alpha: 0.76),
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (total > 0)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.radio_button_unchecked_rounded,
+                          color: on.withValues(alpha: 0.65),
+                          size: 16,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          '$remaining remaining',
+                          style: TextStyle(
+                            color: on.withValues(alpha: 0.76),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+              if (statusMessage != null) ...[
+                const SizedBox(height: 5),
+                Text(
+                  statusMessage,
+                  style: TextStyle(
+                    color: on.withValues(alpha: 0.64),
+                    fontSize: 11.5,
                   ),
                 ),
-                Text('$pct%',
-                    style: TextStyle(
-                        fontSize: 24, fontWeight: FontWeight.w800, color: on)),
-              ]),
-            ),
-            const SizedBox(width: 18),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Habits Today',
-                        style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: on)),
-                    const SizedBox(height: 2),
-                    Text('Build consistency, one habit at a time.',
-                        style: TextStyle(
-                            fontSize: 12.5, color: on.withOpacity(0.6))),
-                    const SizedBox(height: 2),
-                    Text(
-                        total == 0 && store.habits.isNotEmpty
-                            ? 'None scheduled today'
-                            : '$done/$total completed',
-                        style: TextStyle(
-                            fontSize: 13, color: on.withOpacity(0.6))),
-                    const SizedBox(height: 10),
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 250),
-                      layoutBuilder: (cur, prev) => Stack(
-                        alignment: Alignment.centerLeft,
-                        children: [...prev, if (cur != null) cur],
-                      ),
-                      child: Pill(msg, kHabit, key: ValueKey(msg)),
+              ],
+              const SizedBox(height: 12),
+              Divider(height: 1, color: on.withValues(alpha: 0.16)),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _countTile(
+                      context: context,
+                      count: '$examCount',
+                      label: 'Upcoming Exams',
+                      icon: Icons.event_note_rounded,
+                      accent: kExam,
+                      onTap: onExamsTap,
                     ),
-                  ]),
-            ),
-          ]),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _countTile(
+                      context: context,
+                      count: '$assignmentCount',
+                      label: 'Assignments Due',
+                      icon: Icons.assignment_rounded,
+                      accent: kAssign,
+                      onTap: onAssignmentsTap,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         );
       },
     );
   }
 }
-
 class HabitReorderList extends StatelessWidget {
   const HabitReorderList({super.key});
   @override
