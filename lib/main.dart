@@ -2156,27 +2156,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
     super.dispose();
   }
 
-  DateTime? _dateFromKey(String value) {
-    final parts = value.split('-');
-    if (parts.length != 3) return null;
-    final year = int.tryParse(parts[0]);
-    final month = int.tryParse(parts[1]);
-    final day = int.tryParse(parts[2]);
-    if (year == null || month == null || day == null) return null;
-    try {
-      final date = DateTime(year, month, day);
-      if (date.year != year || date.month != month || date.day != day) {
-        return null;
-      }
-      return date;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  String _dateKey(DateTime value) =>
-      '${value.year.toString().padLeft(4, '0')}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
-
   void _message(String text) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -2249,12 +2228,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
     if (!_formKey.currentState!.validate()) return;
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
-    final dob = _dateFromKey(_dateOfBirth);
-    if (_dateOfBirth.isNotEmpty &&
-        (dob == null || dob.isAfter(dateOnly(DateTime.now())))) {
-      _message('Choose a valid date of birth that is not in the future.');
-      return;
-    }
     final oldImagePath = store.profileImagePath;
     var imagePath = _removeImage ? null : store.profileImagePath;
     String? newImagePath;
@@ -2298,25 +2271,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
       if (mounted) _message("Couldn't save your profile. Please try again.");
     } finally {
       if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  Future<void> _selectDate() async {
-    final today = dateOnly(DateTime.now());
-    final initial = _dateFromKey(_dateOfBirth);
-    final selected = await showDatePicker(
-      context: context,
-      initialDate:
-          initial != null &&
-              !initial.isBefore(DateTime(1900)) &&
-              !initial.isAfter(today)
-          ? initial
-          : today,
-      firstDate: DateTime(1900),
-      lastDate: today,
-    );
-    if (selected != null && mounted) {
-      setState(() => _dateOfBirth = _dateKey(selected));
     }
   }
 
@@ -2375,7 +2329,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
         !_removeImage &&
         savedImagePath != null &&
         File(savedImagePath).existsSync();
-    final savedDob = _dateFromKey(_dateOfBirth);
     return PopScope(
       canPop: !_hasChanges || _allowPop,
       onPopInvokedWithResult: (didPop, _) {
@@ -2416,6 +2369,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
               child: Form(
                 key: _formKey,
                 child: ListView(
+                  clipBehavior: Clip.hardEdge,
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
                   children: [
                     Glass(
@@ -2431,8 +2385,8 @@ class _MyProfilePageState extends State<MyProfilePage> {
                           const SizedBox(height: 16),
                           ClipOval(
                             child: Container(
-                              width: 116,
-                              height: 116,
+                              width: 104,
+                              height: 104,
                               color: kAccent.withValues(alpha: 0.18),
                               child: _pendingImage != null
                                   ? Image.memory(
@@ -2440,7 +2394,7 @@ class _MyProfilePageState extends State<MyProfilePage> {
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, __, ___) => Icon(
                                         Icons.person_rounded,
-                                        size: 58,
+                                        size: 52,
                                         color: on.withValues(alpha: 0.7),
                                       ),
                                     )
@@ -2450,13 +2404,13 @@ class _MyProfilePageState extends State<MyProfilePage> {
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, __, ___) => Icon(
                                         Icons.person_rounded,
-                                        size: 58,
+                                        size: 52,
                                         color: on.withValues(alpha: 0.7),
                                       ),
                                     )
                                   : Icon(
                                       Icons.person_rounded,
-                                      size: 58,
+                                      size: 52,
                                       color: on.withValues(alpha: 0.7),
                                     ),
                             ),
@@ -2476,27 +2430,17 @@ class _MyProfilePageState extends State<MyProfilePage> {
                                 ),
                               ),
                               if (hasCustomImage && !_removeImage)
-                                TextButton.icon(
+                                IconButton(
+                                  tooltip: 'Remove photo',
                                   onPressed: _saving
                                       ? null
                                       : () => setState(() {
                                           _pendingImage = null;
                                           _removeImage = true;
                                         }),
-                                  icon: const Icon(
-                                    Icons.delete_outline_rounded,
-                                  ),
-                                  label: const Text('Remove'),
+                                  icon: const Icon(Icons.delete_outline_rounded),
                                 ),
                             ],
-                          ),
-                          Text(
-                            'Preview your photo here before saving.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: on.withValues(alpha: 0.6),
-                              fontSize: 12,
-                            ),
                           ),
                         ],
                       ),
@@ -2528,58 +2472,6 @@ class _MyProfilePageState extends State<MyProfilePage> {
                             },
                             onChanged: (_) => setState(() {}),
                           ),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton.icon(
-                              onPressed: _saving
-                                  ? null
-                                  : () => setState(
-                                      () => _nameController.text = 'Student',
-                                    ),
-                              icon: const Icon(Icons.restart_alt_rounded),
-                              label: const Text('Reset name'),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Date of birth (optional)',
-                            style: TextStyle(
-                              fontFamily: 'JetBrainsMono',
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: on,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: _saving ? null : _selectDate,
-                                  icon: const Icon(
-                                    Icons.calendar_month_rounded,
-                                  ),
-                                  label: Text(
-                                    savedDob == null
-                                        ? 'Select date'
-                                        : DateFormat(
-                                            'd MMM yyyy',
-                                          ).format(savedDob),
-                                  ),
-                                ),
-                              ),
-                              if (_dateOfBirth.isNotEmpty) ...[
-                                const SizedBox(width: 8),
-                                IconButton(
-                                  tooltip: 'Clear date of birth',
-                                  onPressed: _saving
-                                      ? null
-                                      : () => setState(() => _dateOfBirth = ''),
-                                  icon: const Icon(Icons.close_rounded),
-                                ),
-                              ],
-                            ],
-                          ),
                           const SizedBox(height: 18),
                           TextFormField(
                             controller: _emailController,
@@ -2608,6 +2500,10 @@ class _MyProfilePageState extends State<MyProfilePage> {
                     SizedBox(
                       height: 52,
                       child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: kAccent,
+                          foregroundColor: Colors.white,
+                        ),
                         onPressed: _saving || !_hasChanges
                             ? null
                             : _saveProfile,
@@ -2620,7 +2516,10 @@ class _MyProfilePageState extends State<MyProfilePage> {
                                 ),
                               )
                             : const Icon(Icons.save_rounded),
-                        label: Text(_saving ? 'Saving…' : 'Save profile'),
+                        label: Text(
+                          _saving ? 'Saving…' : 'Save profile',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
                       ),
                     ),
                   ],
@@ -2716,6 +2615,7 @@ class _AboutPageState extends State<AboutPage>
         ),
         Expanded(
           child: ListView(
+            clipBehavior: Clip.hardEdge,
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
             children: [
               _arrive(1, Glass(
@@ -5454,8 +5354,15 @@ Future<void> showAttendanceSheet(BuildContext context, DateTime day) {
                           TextStyle(fontSize: 14, color: on.withOpacity(0.7))),
                   const SizedBox(height: 18),
                   FilledButton.tonal(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: kAccent,
+                      foregroundColor: Colors.white,
+                    ),
                     onPressed: () => Navigator.pop(ctx),
-                    child: const Text('Got it'),
+                    child: const Text(
+                      'Got it',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ] else ...[
                   Row(children: [
@@ -7823,40 +7730,22 @@ class HabitsTodayCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (pct > 0 && constraints.maxWidth * pct / 100 >= 48)
-                            Positioned.fill(
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: FractionallySizedBox(
-                                  widthFactor: pct / 100,
-                                  child: Align(
-                                    alignment: Alignment.centerRight,
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(right: 12),
-                                      child: Text(
-                                        '$pct%',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ),
+                          Center(
+                            child: Text(
+                              '$pct%',
+                              style: TextStyle(
+                                color: pct >= 50 ? Colors.white : on,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                shadows: const [
+                                  Shadow(
+                                    color: Color(0x66000000),
+                                    blurRadius: 3,
                                   ),
-                                ),
-                              ),
-                            )
-                          else
-                            Center(
-                              child: Text(
-                                '$pct%',
-                                style: TextStyle(
-                                  color: on,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                ),
+                                ],
                               ),
                             ),
+                          ),
                         ],
                       ),
                     ),
@@ -8991,12 +8880,19 @@ Future<void> showAssignmentDetails(BuildContext context, Assignment a) {
                 Row(children: [
                   Expanded(
                     child: FilledButton.tonalIcon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: kAccent,
+                        foregroundColor: Colors.white,
+                      ),
                       onPressed: () {
                         Navigator.pop(ctx);
                         showAssignmentSheet(context, a: a);
                       },
                       icon: const Icon(Icons.edit_rounded, size: 18),
-                      label: const Text('Edit'),
+                      label: const Text(
+                        'Edit',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
