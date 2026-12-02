@@ -1084,12 +1084,30 @@ class _LifecycleSync with WidgetsBindingObserver {
 ThemeData buildTheme(Brightness b) => ThemeData(
       useMaterial3: true,
       brightness: b,
+      filledButtonTheme: FilledButtonThemeData(style: _motionButtonStyle()),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: _motionButtonStyle()),
+      textButtonTheme: TextButtonThemeData(style: _motionButtonStyle()),
+      iconButtonTheme: IconButtonThemeData(style: _motionButtonStyle()),
       pageTransitionsTheme: PageTransitionsTheme(builders: {
         for (final p in TargetPlatform.values) p: const _DriftTransitions(),
       }),
       colorScheme: ColorScheme.fromSeed(seedColor: kAccent, brightness: b),
       dialogBackgroundColor:
           b == Brightness.dark ? const Color(0xFF1B1636) : Colors.white,
+    );
+
+ButtonStyle _motionButtonStyle() => ButtonStyle(
+      animationDuration: const Duration(milliseconds: 150),
+      overlayColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.pressed)) {
+          return kAccent.withValues(alpha: 0.14);
+        }
+        if (states.contains(WidgetState.hovered) ||
+            states.contains(WidgetState.focused)) {
+          return kAccent.withValues(alpha: 0.08);
+        }
+        return null;
+      }),
     );
 
 class StudyFlowApp extends StatelessWidget {
@@ -4546,12 +4564,16 @@ class _AssignmentSection extends StatelessWidget {
                     color: on.withValues(alpha: 0.58))),
           ]),
           const SizedBox(height: 10),
-          for (final item in items)
-            _AssignmentTaskCard(
-              key: ValueKey('task_${item.id}'),
-              assignment: item,
-              swipe: swipe,
-              completed: completed,
+          for (var index = 0; index < items.length; index++)
+            Reveal(
+              id: 'assignment-task-${items[index].id}',
+              index: index,
+              child: _AssignmentTaskCard(
+                key: ValueKey('task_${items[index].id}'),
+                assignment: items[index],
+                swipe: swipe,
+                completed: completed,
+              ),
             ),
         ]),
       ),
@@ -4780,43 +4802,69 @@ class _AssignmentsPageState extends State<AssignmentsPage> {
                     }).toList(),
                   ),
                 ),
-                if ((filter == 'All' || filter == 'Assignment') &&
-                    upcomingAssignments.isNotEmpty)
-                  _AssignmentSection(
-                    key: const ValueKey('upcoming_assignments'),
-                    title: 'Upcoming Assignments',
-                    icon: Icons.edit_note_rounded,
-                    items: upcomingAssignments,
-                    swipe: store.swipeActions,
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeInOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 210),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.025),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: Column(
+                      key: ValueKey('assignment_sections_$filter'),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if ((filter == 'All' || filter == 'Assignment') &&
+                            upcomingAssignments.isNotEmpty)
+                          _AssignmentSection(
+                            key: const ValueKey('upcoming_assignments'),
+                            title: 'Upcoming Assignments',
+                            icon: Icons.edit_note_rounded,
+                            items: upcomingAssignments,
+                            swipe: store.swipeActions,
+                          ),
+                        if ((filter == 'All' || filter == 'Exam') &&
+                            upcomingExams.isNotEmpty)
+                          _AssignmentSection(
+                            key: const ValueKey('upcoming_exams'),
+                            title: 'Upcoming Exams',
+                            icon: Icons.school_rounded,
+                            items: upcomingExams,
+                            swipe: store.swipeActions,
+                          ),
+                        if (completed.isNotEmpty)
+                          _AssignmentSection(
+                            key: const ValueKey('completed_tasks'),
+                            title: filter == 'All'
+                                ? 'Completed'
+                                : filter == 'Exam'
+                                    ? 'Completed Exams'
+                                    : 'Completed Assignments',
+                            icon: Icons.check_circle_outline_rounded,
+                            items: completed,
+                            swipe: store.swipeActions,
+                            completed: true,
+                          ),
+                        if (all.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 20),
+                            child: EmptyCard(Icons.event_note_rounded,
+                                'Nothing here yet. Tap + to add an exam or assignment.'),
+                          ),
+                      ],
+                    ),
                   ),
-                if ((filter == 'All' || filter == 'Exam') &&
-                    upcomingExams.isNotEmpty)
-                  _AssignmentSection(
-                    key: const ValueKey('upcoming_exams'),
-                    title: 'Upcoming Exams',
-                    icon: Icons.school_rounded,
-                    items: upcomingExams,
-                    swipe: store.swipeActions,
-                  ),
-                if (completed.isNotEmpty)
-                  _AssignmentSection(
-                    key: const ValueKey('completed_tasks'),
-                    title: filter == 'All'
-                        ? 'Completed'
-                        : filter == 'Exam'
-                            ? 'Completed Exams'
-                            : 'Completed Assignments',
-                    icon: Icons.check_circle_outline_rounded,
-                    items: completed,
-                    swipe: store.swipeActions,
-                    completed: true,
-                  ),
-                if (all.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 20),
-                    child: EmptyCard(Icons.event_note_rounded,
-                        'Nothing here yet. Tap + to add an exam or assignment.'),
-                  ),
+                ),
               ],
             ),
           ),
@@ -5847,9 +5895,10 @@ class _AttendanceGradientButtonState extends State<AttendanceGradientButton> {
 
   @override
   Widget build(BuildContext context) {
+    final reduce = MediaQuery.disableAnimationsOf(context);
     return AnimatedScale(
-      scale: _pressed ? 0.97 : 1,
-      duration: const Duration(milliseconds: 110),
+      scale: _pressed && !reduce ? 0.97 : 1,
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 110),
       curve: Curves.easeOut,
       child: GestureDetector(
         onTapDown: (_) => setState(() => _pressed = true),
@@ -9301,23 +9350,32 @@ class ToolsHubPage extends StatelessWidget {
                           childAspectRatio: 0.85,
                         ),
                         itemCount: kTools.length,
-                        itemBuilder: (ctx, index) => ToolTile(
-                          key: ValueKey('tool_${kTools[index].name}'),
-                          tool: kTools[index],
-                          horizontalView: true,
+                        itemBuilder: (ctx, index) => Reveal(
+                          id: 'tool_${kTools[index].name}',
+                          index: index,
+                          child: ToolTile(
+                            key: ValueKey('tool_${kTools[index].name}'),
+                            tool: kTools[index],
+                            horizontalView: true,
+                          ),
                         ),
                       );
                     },
                   ),
                 )
               : Column(
-                  children: kTools
-                      .map((tool) => ToolTile(
-                            key: ValueKey('tool_${tool.name}'),
-                            tool: tool,
-                            horizontalView: false,
-                          ))
-                      .toList(),
+                  children: [
+                    for (var index = 0; index < kTools.length; index++)
+                      Reveal(
+                        id: 'tool_${kTools[index].name}',
+                        index: index,
+                        child: ToolTile(
+                          key: ValueKey('tool_${kTools[index].name}'),
+                          tool: kTools[index],
+                          horizontalView: false,
+                        ),
+                      ),
+                  ],
                 );
           return RevealList(
             page: 'tools',
